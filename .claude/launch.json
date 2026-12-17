@@ -1,0 +1,55 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "D:/PROYECTOS-CLAUDE/proyecto-gnsis-clone/backend",
+        "uvicorn",
+        "app.main:app",
+        "--port",
+        "8010",
+        "--reload"
+      ],
+      "port": 8010
+    },
+    {
+      "name": "api-sqlite",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "D:/PROYECTOS-CLAUDE/proyecto-gnsis-clone/backend",
+        "--env-file",
+        ".env.sqlite",
+        "uvicorn",
+        "app.main:app",
+        "--port",
+        "8011",
+        "--reload"
+      ],
+      "port": 8011
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "D:/PROYECTOS-CLAUDE/proyecto-gnsis-clone/frontend",
+        "--",
+        "--bypass-lock",
+        "--port",
+        "5181",
+        "--force",
+        "--mode",
+        "sqlite"
+      ],
+      "port": 5181
+    }
+  ]
+}

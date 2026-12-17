@@ -1,0 +1,31 @@
+import { useAuth } from './auth'
+import type { PermAction, User } from './types'
+
+/** Ids de pantalla (tabla userinterface), los mismos que el sistema anterior y que app/permissions.py. */
+export const UI = {
+  categorias: 4, productos: 5, fabricantes: 7,
+  compras: 9, stockCompras: 10, proveedores: 11, movimientos: 37,
+  ventas: 13, creditos: 14, contrato: 33, ventaBoleta: 31, ventaFactura: 32,
+  docentes: 16, instituciones: 17,
+  eliminados: 30, usuarios: 21, roles: 27, permisos: 29, convenios: 34,
+  procesarPagos: 24, repPorCobrar: 23, periodos: 39,
+  stockAlmacenes: 35, stockTiendas: 36, monitoreo: 38,
+  boleta: 19, factura: 41, prestamos: 48, prestamosPagos: 49, reestructuracion: 50,
+  importar: 40, menuInicio: 2, tiendasAdmin: 25, almacenesAdmin: 26, comisiones: 60,
+} as const
+
+export const ADMIN_SCREENS = [UI.usuarios, UI.roles, UI.permisos, UI.convenios, UI.eliminados, UI.importar, UI.menuInicio]
+
+/** ¿El usuario puede hacer `action` en alguna de las pantallas? Sin pantallas = libre. El Administrador puede todo. */
+export function can(user: User | null, screens: readonly number[] | undefined, action: PermAction = 'view'): boolean {
+  if (!screens || screens.length === 0) return true
+  if (!user) return false
+  const p = user.permissions
+  if (!p || p.is_admin) return !!p?.is_admin
+  return screens.some((s) => p.screens[String(s)]?.includes(action))
+}
+
+export function useCan() {
+  const { user } = useAuth()
+  return (screens: readonly number[] | undefined, action: PermAction = 'view') => can(user, screens, action)
+}

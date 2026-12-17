@@ -1,0 +1,192 @@
+@import "@fontsource-variable/inter";
+@import "tailwindcss";
+
+/*
+ * Tema: claro por defecto, oscuro con la clase .dark en <html>.
+ * Las páginas usan la escala slate/brand/red/… de siempre; en modo oscuro esas mismas
+ * variables se redefinen (escala invertida), así no hay que duplicar clases "dark:" en cada página.
+ * Fondos: bg-canvas (fondo de la app) y bg-surface (tarjetas, menús, modales).
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter Variable", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+
+  --color-canvas: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-chart-1: #257de0; /* serie de los gráficos (validada contra el fondo claro) */
+  --color-danger: #d92d20;
+
+  /* Verde CULTURAL CB, en tonos más actuales */
+  --color-brand-50: #ecfdf3;
+  --color-brand-100: #d1fadf;
+  --color-brand-200: #a6f4c5;
+  --color-brand-500: #12a05c;
+  --color-brand-600: #0b8a4c;
+  --color-brand-700: #08703d;
+  --color-brand-900: #064228;
+
+  /* Neutros fríos, menos azulados que slate */
+  --color-slate-50: #f8f9fb;
+  --color-slate-100: #f1f3f6;
+  --color-slate-200: #e4e7ec;
+  --color-slate-300: #d0d5dd;
+  --color-slate-400: #98a2b3;
+  --color-slate-500: #667085;
+  --color-slate-600: #475467;
+  --color-slate-700: #344054;
+  --color-slate-800: #1d2939;
+  --color-slate-900: #101828;
+
+  --shadow-xs: 0 1px 2px 0 rgb(16 24 40 / 0.05);
+  --shadow-card: 0 1px 3px 0 rgb(16 24 40 / 0.06), 0 1px 2px -1px rgb(16 24 40 / 0.06);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --color-canvas: #0b0d11;
+  --color-surface: #13161c;
+  --color-chart-1: #338ced;
+  --color-danger: #e5484d;
+
+  --color-brand-50: #0e2a1c;
+  --color-brand-100: #123623;
+  --color-brand-200: #1b4d33;
+  --color-brand-500: #2fbf71;
+  --color-brand-600: #1f9d5a;
+  --color-brand-700: #4ad98b;
+  --color-brand-900: #b7f5d2;
+
+  --color-slate-50: #191d24;
+  --color-slate-100: #1f242c;
+  --color-slate-200: #2a3039;
+  --color-slate-300: #3a414c;
+  --color-slate-400: #697282;
+  --color-slate-500: #8a93a3;
+  --color-slate-600: #a8b0bd;
+  --color-slate-700: #c6ccd6;
+  --color-slate-800: #dfe3ea;
+  --color-slate-900: #f1f3f6;
+
+  --color-red-50: #2b1317;
+  --color-red-200: #5c2129;
+  --color-red-400: #e5484d;
+  --color-red-500: #f2777b;
+  --color-red-600: #f2777b;
+  --color-red-700: #ff9ea1;
+
+  --color-amber-50: #2a2112;
+  --color-amber-100: #3a2d14;
+  --color-amber-200: #5a4519;
+  --color-amber-500: #f5b544;
+  --color-amber-600: #f5b544;
+  --color-amber-700: #f8cc74;
+  --color-amber-800: #fbdc9c;
+
+  --color-sky-50: #0d2333;
+  --color-sky-600: #5ec3f5;
+  --color-sky-700: #8ad4f8;
+  --color-violet-50: #221a38;
+  --color-violet-700: #c3b2fb;
+  --color-emerald-700: #6fe0b0;
+
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.4);
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.5);
+}
+
+html {
+  @apply bg-canvas;
+}
+
+body {
+  @apply bg-canvas text-slate-800 antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+
+/* Cambio de tema suave (sin animar todo al cargar) */
+.theme-transition, .theme-transition * {
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s !important;
+}
+
+::selection {
+  @apply bg-brand-200;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.toast-in { animation: toast-in 0.18s ease-out; }
+
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.pop-in { animation: pop-in 0.12s ease-out; }
+
+/*
+ * Tablas de listado (clase .rtable): en celular cada fila se muestra como tarjeta.
+ * La primera celda es el título; las demás llevan su encabezado como etiqueta (data-label,
+ * que pone lib/responsiveTables.ts). Celdas sin encabezado (acciones) o con colspan ocupan todo el ancho.
+ * .rt-hide oculta una columna en celular.
+ */
+@media (max-width: 639.98px) {
+  table.rtable thead { display: none; }
+  table.rtable, table.rtable tbody, table.rtable tfoot { display: block; width: 100%; }
+  table.rtable tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.875rem;
+    padding: 0.75rem 1rem;
+  }
+  table.rtable tr + tr, table.rtable tbody + tfoot tr { border-top: 1px solid var(--color-slate-200); }
+  table.rtable td {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    padding: 0 !important;
+    text-align: left !important;
+  }
+  table.rtable td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.0625rem;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-slate-400);
+  }
+  table.rtable td:first-child { grid-column: 1 / -1; font-size: 0.9375rem; }
+  table.rtable td:first-child::before, table.rtable td[data-label=""]::before,
+  table.rtable td[colspan]::before { display: none; }
+  table.rtable td[data-label=""], table.rtable td[colspan], table.rtable td.rt-wide { grid-column: 1 / -1; }
+  table.rtable td[colspan] { text-align: center !important; }
+  table.rtable td:empty, table.rtable .rt-hide { display: none; }
+
+  /* Filas con casilla de selección: la casilla va arriba a la derecha y la celda .rt-title es el título. */
+  table.rtable tr { position: relative; }
+  table.rtable td.rt-check { position: absolute; top: 0.75rem; right: 1rem; grid-column: auto; }
+  table.rtable td.rt-check::before { display: none; }
+  table.rtable td.rt-title { grid-column: 1 / -1; order: -1; padding-right: 2rem !important; font-size: 0.9375rem; }
+  table.rtable td.rt-title::before { display: none; }
+  table.rtable td input:not([type="checkbox"]) { width: 100%; margin-left: 0; text-align: left; }
+}
+
+/* Documentos para imprimir (reporte de crédito) */
+@media print {
+  @page { size: A4; margin: 12mm 12mm 14mm; }
+  html, body { background: #fff !important; }
+  .no-print { display: none !important; }
+  .report { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .report .avoid-break, .report tr { break-inside: avoid; }
+  .report h2 { break-after: avoid; }
+  .report thead { display: table-header-group; }
+}
+
+/* Adornos de fechas especiales (components/Festive.tsx) */
+@keyframes festive-twinkle { 0%, 100% { opacity: 1 } 50% { opacity: .35 } }
+.festive-bulb { animation: festive-twinkle 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .festive-bulb { animation: none; } }
+@media print { .festive-strip { display: none; } }

@@ -1,0 +1,400 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, RefreshCw, X } from 'lucide-react'
+import { useMemo, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import ProductPicker from '../components/ProductPicker'
+import { CustomerPicker, LineRow, cents, fromCents, linePayload, newLine, type SaleLine as Line } from '../components/SaleLines'
+import { Button, ErrorBox, Field, Input, PageHeader, Select } from '../components/ui'
+import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { useAgreements, useEmployees, useLocations, usePaymentMethods, useStores } from '../lib/catalog'
+import { fmtDate, money } from '../lib/format'
+import type { ApiList, ApiResponse, Credit, Customer, Refinanceable } from '../lib/types'
+import { toast } from '../lib/toast'
+import FormFooter from '../components/FormFooter'
+
+interface Row { date: string; amount: string }
+
+const today = () => new Date().toISOString().slice(0, 10)
+
+/** Fecha + n meses; si el día no existe en ese mes se usa el último (como DATE_ADD de MySQL). */
+function addMonths(iso: string, n: number) {
+  const [y, m, d] = iso.split('-').map(Number)
+  const target = new Date(Date.UTC(y, m - 1 + n, 1))
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate()
+  target.setUTCDate(Math.min(d, last))
+  return target.toISOString().slice(0, 10)
+}
+
+/** Cuotas mensuales iguales; la última absorbe los céntimos que sobran. */
+function schedule(totalCents: number, n: number, first: string): Row[] {
+  if (n < 1 || !first || totalCents <= 0) return []
+  const each = Math.floor(totalCents / n)
+  return Array.from({ length: n }, (_, k) => ({
+    date: addMonths(first, k),
+    amount: fromCents(k === n - 1 ? totalCents - each * (n - 1) : each),
+  }))
+}
+
+/** Cuotas de un monto fijo: tantas como hagan falta; la última es el saldo que queda (igual o menor). */
+function scheduleByAmount(totalCents: number, eachCents: number, first: string): Row[] {
+  if (eachCents <= 0 || !first || totalCents <= 0) return []
+  const n = Math.ceil(totalCents / eachCents)
+  if (n > MAX_INSTALLMENTS) return []
+  return Array.from({ length: n }, (_, k) => ({
+    date: addMonths(first, k),
+    amount: fromCents(k === n - 1 ? totalCents - eachCents * (n - 1) : eachCents),
+  }))
+}
+
+const MAX_INSTALLMENTS = 120
+
+/**
+ * Cronograma con la 1.ª cuota fija (la cuota del crédito anterior que se está descontando este mes):
+ * esa va primero y el resto se reparte desde el mes siguiente, con el ajuste en la última.
+ */
+function withFixedFirst(totalCents: number, fixedCents: number, first: string, rest: (cents: number, from: string) => Row[]): Row[] {
+  if (fixedCents <= 0) return rest(totalCents, first)
+  if (!first || fixedCents >= totalCents) return []
+  const tail = rest(totalCents - fixedCents, addMonths(first, 1))
+  return tail.length ? [{ date: first, amount: fromCents(fixedCents) }, ...tail] : []
+}
+
+/** Solo dígitos; al salir del campo se completa con ceros a la izquierda (serie 001, número 000123). */
+const digits = (v: string) => v.replace(/\D/g, '')
+const pad = (v: string, n: number) => (v ? v.padStart(n, '0').slice(-n) : v)
+
+export default function NewContract() {
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const { user } = useAuth()
+  const stores = useStores()
+  const agreements = useAgreements()
+  const methods = usePaymentMethods()
+  const employees = useEmployees()
+  const locations = useLocations()
+
+  const [storeId, setStoreId] = useState('')
+  const [series, setSeries] = useState('001')
+  const [num, setNum] = useState('')
+  const [date, setDate] = useState(today)
+  const [salesmanId, setSalesmanId] = useState(user ? String(user.id) : '')
+  const [customer, setCustomer] = useState<Customer | null>(null)
+  const [agreementId, setAgreementId] = useState('')
+  const [methodId, setMethodId] = useState('1')
+  const [downpayment, setDownpayment] = useState('0')
+  const [note, setNote] = useState('')
+  const [refin, setRefin] = useState<Record<number, string>>({}) // crédito → monto a refinanciar
+  const [minusOne, setMinusOne] = useState<Record<number, boolean>>({}) // crédito → su cuota en proceso va como 1.ª cuota
+  const [lines, setLines] = useState<Line[]>([])
+  const [nextKey, setNextKey] = useState(1)
+  const [mode, setMode] = useState<'count' | 'amount'>('count') // cómo se arma el cronograma
+  const [count, setCount] = useState('12')
+  const [each, setEach] = useState('')
+  const [first, setFirst] = useState(() => addMonths(today(), 1))
+  const [edited, setEdited] = useState<Row[] | null>(null)
+
+  const location = locations.data?.find((l) => l.store_id === Number(storeId))
+
+  const refinanceable = useQuery({
+    queryKey: ['refinanceable', customer?.id],
+    queryFn: () => api<ApiList<Refinanceable>>(`/customers/${customer!.id}/refinanceable`).then((r) => r.data),
+    enabled: !!customer,
+  })
+
+  const linesCents = lines.reduce((s, l) => s + cents(l.price) * (l.quantity || 0), 0)
+  const refinCents = Object.values(refin).reduce((s, v) => s + cents(v), 0)
+  const amountCents = linesCents + refinCents
+  const remainingCents = amountCents - cents(downpayment)
+  const eachCents = cents(each)
+  // Cuotas en proceso de los créditos que se refinancian: juntas forman la 1.ª cuota del nuevo contrato
+  const fixedFirstCents = (refinanceable.data ?? []).reduce(
+    (s, r) => s + (r.id in refin && minusOne[r.id] && r.next_installment_debt ? cents(r.next_installment_debt) : 0), 0)
+  const restCents = remainingCents - fixedFirstCents
+  const neededCount = eachCents > 0 && restCents > 0 ? Math.ceil(restCents / eachCents) + (fixedFirstCents > 0 ? 1 : 0) : 0
+  const auto = useMemo(
+    () => withFixedFirst(remainingCents, fixedFirstCents, first, (total, from) => (mode === 'amount'
+      ? scheduleByAmount(total, eachCents, from)
+      : schedule(total, Number(count) - (fixedFirstCents > 0 ? 1 : 0), from))),
+    [mode, remainingCents, fixedFirstCents, eachCents, count, first],
+  )
+  const rows = edited ?? auto
+  const rowsCents = rows.reduce((s, r) => s + cents(r.amount), 0)
+  const datesOk = rows.every((r, i) => r.date && (i === 0 ? r.date >= date : r.date > rows[i - 1].date))
+
+  function pickCustomer(c: Customer | null) {
+    setCustomer(c)
+    setRefin({})
+    setMinusOne({})
+    setAgreementId(c?.agreement_id ? String(c.agreement_id) : '')
+  }
+
+  function changeStore(v: string) {
+    setStoreId(v)
+    // Los equipos elegidos pertenecen a la tienda anterior
+    setLines((ls) => ls.map((l) => (l.product.tracking_type === 'UNIT' ? { ...l, unitIds: [], quantity: 0 } : l)))
+  }
+
+  const update = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
+  const editRow = (i: number, patch: Partial<Row>) => setEdited(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)))
+
+  const save = useMutation({
+    mutationFn: () => api<ApiResponse<Credit>>('/contracts', {
+      method: 'POST',
+      body: {
+        store_id: Number(storeId), voucher_series: Number(series), voucher_num: Number(num),
+        date, customer_id: customer!.id, agreement_id: Number(agreementId), paymentmethod_id: Number(methodId),
+        salesman_id: salesmanId ? Number(salesmanId) : null, downpayment: fromCents(cents(downpayment)), note: note || null,
+        refinance: Object.entries(refin).map(([id, amount]) => ({ credit_id: Number(id), amount: fromCents(cents(amount)) })),
+        lines: lines.map(linePayload),
+        installments: rows.map((r) => ({ date: r.date, amount: fromCents(cents(r.amount)) })),
+      },
+    }),
+    onSuccess: (r) => {
+      for (const k of ['credits', 'sales', 'stock', 'units', 'refinanceable']) qc.invalidateQueries({ queryKey: [k] })
+      toast.success(`Contrato ${r.data.contract} registrado`, r.data.cus_name)
+      navigate(`/creditos?ver=${r.data.id}`)
+    },
+  })
+
+  const problems = [
+    !customer && 'Elige el socio',
+    amountCents <= 0 && 'Agrega productos o un crédito a refinanciar',
+    lines.some((l) => l.quantity <= 0 || cents(l.price) <= 0) && 'Revisa cantidades y precios',
+    remainingCents <= 0 && amountCents > 0 && 'La cuota inicial debe ser menor que el monto',
+    rows.length > 0 && rowsCents !== remainingCents && `Las cuotas suman ${money(fromCents(rowsCents))} y deben sumar ${money(fromCents(remainingCents))}`,
+    mode === 'amount' && remainingCents > 0 && eachCents <= 0 && 'Indica el monto de cada cuota',
+    fixedFirstCents > 0 && restCents <= 0 && 'La cuota en proceso no puede ser todo el monto a financiar',
+    fixedFirstCents > 0 && mode === 'count' && Number(count) < 2 && 'Con la cuota en proceso como 1.ª cuota hacen falta al menos 2 cuotas',
+    mode === 'amount' && neededCount > MAX_INSTALLMENTS && `Con ese monto salen ${neededCount} cuotas; el máximo es ${MAX_INSTALLMENTS}`,
+    !datesOk && 'Las fechas de las cuotas deben ir en orden y no ser anteriores al contrato',
+  ].filter(Boolean) as string[]
+
+  return (
+    <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
+      <PageHeader title="Registrar contrato"
+        actions={<Link to="/creditos"><Button variant="secondary" type="button"><ArrowLeft size={16} /> Volver</Button></Link>} />
+      <ErrorBox error={save.error} />
+
+      <Section title="Contrato">
+        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <Field label="Tienda *" className="lg:col-span-3">
+            <Select required value={storeId} onChange={(e) => changeStore(e.target.value)}>
+              <option value="">— Elegir —</option>
+              {stores.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </Select>
+          </Field>
+          <Field label="Serie *">
+            <Input inputMode="numeric" maxLength={3} required pattern="(?!0+$)[0-9]{1,3}" title="Serie de 3 dígitos, distinta de 000"
+              value={series} onChange={(e) => setSeries(digits(e.target.value))} onBlur={() => setSeries((v) => pad(v, 3))} />
+          </Field>
+          <Field label="Número *">
+            <Input inputMode="numeric" maxLength={6} required pattern="(?!0+$)[0-9]{1,6}" title="Número de 6 dígitos, distinto de 000000"
+              value={num} onChange={(e) => setNum(digits(e.target.value))} onBlur={() => setNum((v) => pad(v, 6))} placeholder="000000" />
+          </Field>
+          <Field label="Fecha *"><Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Vendedor" className="lg:col-span-2">
+            <Select value={salesmanId} onChange={(e) => setSalesmanId(e.target.value)}>
+              <option value="">— Sin vendedor —</option>
+              {employees.data?.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </Select>
+          </Field>
+          <Field label="Nota" className="sm:col-span-2 lg:col-span-4">
+            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej.: serie del equipo, condiciones negociadas…" />
+          </Field>
+        </div>
+      </Section>
+
+      <Section title="Socio">
+        {customer ? (
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="sm:col-span-3 lg:col-span-4">
+              <div className="flex items-start gap-2">
+                <div>
+                  <div className="font-medium">{customer.name}</div>
+                  <div className="text-xs text-slate-500">
+                    DNI {customer.dni || '—'} · Cód. modular {customer.codmod || '—'} · {customer.workcenter || 'sin centro de trabajo'}
+                  </div>
+                  {customer.address && <div className="text-xs text-slate-500">{customer.address}{customer.phone ? ` · ${customer.phone}` : ''}</div>}
+                </div>
+                <button type="button" className="rounded p-1 text-slate-400 hover:bg-slate-100" title="Cambiar socio" onClick={() => pickCustomer(null)}><X size={16} /></button>
+              </div>
+            </div>
+            <Field label="Convenio *">
+              <Select required value={agreementId} onChange={(e) => setAgreementId(e.target.value)}>
+                <option value="">— Elegir —</option>
+                {agreements.data?.map((a) => <option key={a.id} value={a.id}>{a.shortname} — {a.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Forma de pago *">
+              <Select required value={methodId} onChange={(e) => setMethodId(e.target.value)}>
+                {methods.data?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </Select>
+            </Field>
+          </div>
+        ) : <CustomerPicker onPick={pickCustomer} />}
+      </Section>
+
+      {customer && (
+        <Section title="Refinanciación">
+          {refinanceable.isPending ? <p className="text-sm text-slate-500">Buscando créditos con saldo…</p>
+            : refinanceable.data?.length === 0 ? <p className="text-sm text-slate-500">El socio no tiene créditos con saldo para refinanciar.</p> : (
+              <table className="rtable -mx-4 w-[calc(100%+2rem)] text-sm sm:mx-0 sm:w-full">
+                <thead className="text-left text-xs uppercase text-slate-500">
+                  <tr><th className="w-8" /><th className="py-1">Contrato</th><th>Fecha</th><th className="text-right">Monto</th><th className="text-right">Saldo</th><th className="pl-3">Cuota en proceso</th><th className="w-40 pl-3">A refinanciar</th></tr>
+                </thead>
+                <tbody>
+                  {refinanceable.data?.map((r) => {
+                    const on = r.id in refin
+                    // La cuota que se está descontando este mes pasa a ser la 1.ª cuota del nuevo contrato
+                    const next = r.next_installment_debt ? cents(r.next_installment_debt) : 0
+                    const canMinus = next > 0 && next < cents(r.debt)
+                    return (
+                      <tr key={r.id} className="border-t border-slate-100">
+                        <td className="rt-check"><input type="checkbox" className="size-4 accent-brand-600" aria-label={`Refinanciar ${r.description}`} checked={on} onChange={() => setRefin((x) => {
+                          const n = { ...x }
+                          if (on) delete n[r.id]; else n[r.id] = r.debt
+                          return n
+                        })} /></td>
+                        <td className="rt-title py-1.5 font-medium sm:font-normal">{r.description}</td>
+                        <td className="whitespace-nowrap px-2">{fmtDate(r.date)}</td>
+                        <td className="whitespace-nowrap text-right tabular-nums max-sm:text-left">{money(r.amount)}</td>
+                        <td className="whitespace-nowrap text-right font-medium tabular-nums max-sm:text-left">{money(r.debt)}</td>
+                        <td className="rt-wide whitespace-nowrap pl-3 max-sm:whitespace-normal">
+                          {canMinus ? (
+                            <label className="flex items-center gap-1.5 text-xs text-slate-600" title="Esta cuota se está descontando este mes: va como 1.ª cuota del nuevo contrato y el resto se reparte después">
+                              <input type="checkbox" className="accent-brand-600" checked={!!minusOne[r.id]} onChange={(e) => {
+                                const minus = e.target.checked
+                                setMinusOne((x) => ({ ...x, [r.id]: minus }))
+                              }} />
+                              1.ª cuota {money(r.next_installment_debt!)} ({fmtDate(r.next_installment_date!)})
+                            </label>
+                          ) : <span className="text-xs text-slate-400">—</span>}
+                        </td>
+                        <td className="rt-wide pl-3">
+                          {on && <Input type="number" step="0.01" min="0.01" max={r.debt} value={refin[r.id]}
+                            onChange={(e) => setRefin((x) => ({ ...x, [r.id]: e.target.value }))} />}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            )}
+        </Section>
+      )}
+
+      <section className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card">
+        <div className="border-b border-slate-200 p-3">
+          <h2 className="mb-2 text-sm font-semibold text-slate-700">Productos</h2>
+          {location ? (
+            <ProductPicker inStockAt={location.id} onPick={(p) => {
+              setLines((ls) => [...ls, newLine(nextKey, p)])
+              setNextKey((k) => k + 1)
+            }} />
+          ) : <p className="text-sm text-slate-500">{storeId ? 'La tienda no tiene ubicación de inventario.' : 'Elige primero la tienda: los productos salen de su stock.'}</p>}
+        </div>
+        <div className="overflow-x-auto">
+        <table className="rtable w-full text-sm">
+          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+            <tr><th className="px-3 py-2">Producto</th><th className="w-24 px-3 py-2 text-right">En tienda</th><th className="w-28 px-3 py-2">Cantidad</th><th className="w-36 px-3 py-2">Precio</th><th className="w-32 px-3 py-2 text-right">Total</th><th className="w-10" /></tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => (
+              <LineRow key={l.key} line={l} locationId={location?.id ?? 0} onChange={(patch) => update(l.key, patch)}
+                onRemove={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} />
+            ))}
+            {lines.length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-500">Agrega los productos del contrato.</td></tr>}
+          </tbody>
+        </table>
+        </div>
+      </section>
+
+      <Section title="Cronograma de pagos">
+        <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+          <div className="space-y-3">
+            <dl className="space-y-1 text-sm">
+              <Total label="Productos" value={linesCents} />
+              <Total label="Refinanciado" value={refinCents} />
+              <Total label="Monto del contrato" value={amountCents} strong />
+            </dl>
+            <Field label="Cuota inicial">
+              <Input type="number" step="0.01" min="0" value={downpayment} onChange={(e) => setDownpayment(e.target.value)} />
+            </Field>
+            <dl className="text-sm"><Total label="A financiar" value={remainingCents} strong /></dl>
+            <div className="grid grid-cols-2 rounded-md border border-slate-200 p-0.5 text-sm" role="radiogroup" aria-label="Calcular cuotas por">
+              {([['count', 'Por nº de cuotas'], ['amount', 'Por monto de cuota']] as const).map(([v, label]) => (
+                <button key={v} type="button" role="radio" aria-checked={mode === v}
+                  className={`rounded px-2 py-1 ${mode === v ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                  onClick={() => { setMode(v); setEdited(null) }}>{label}</button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {mode === 'count' ? (
+                <Field label="Nº de cuotas"><Input type="number" min={1} max={MAX_INSTALLMENTS} value={count} onChange={(e) => { setCount(e.target.value); setEdited(null) }} /></Field>
+              ) : (
+                <Field label="Monto de cuota"><Input type="number" step="0.01" min="0.01" value={each} onChange={(e) => { setEach(e.target.value); setEdited(null) }} placeholder="0.00" /></Field>
+              )}
+              <Field label="1.ª cuota"><Input type="date" value={first} onChange={(e) => { setFirst(e.target.value); setEdited(null) }} /></Field>
+            </div>
+            {mode === 'amount' && neededCount > 0 && neededCount <= MAX_INSTALLMENTS && remainingCents > 0 && (
+              <p className="text-xs text-slate-500">
+                {neededCount} {neededCount === 1 ? 'cuota' : 'cuotas'}
+                {fixedFirstCents > 0 && <> · la 1.ª de {money(fromCents(fixedFirstCents))}</>}
+                {restCents % eachCents !== 0 && <> · la última de {money(fromCents(restCents - eachCents * Math.floor(restCents / eachCents)))}</>}
+              </p>
+            )}
+            {edited && (
+              <Button type="button" variant="secondary" onClick={() => setEdited(null)}><RefreshCw size={14} /> {mode === 'amount' ? 'Recalcular cuotas' : 'Repartir en partes iguales'}</Button>
+            )}
+          </div>
+          <div className="sm:max-h-96 sm:overflow-y-auto">
+            {rows.length === 0 ? <p className="text-sm text-slate-500">El cronograma aparece cuando hay un monto a financiar.</p> : (
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-surface text-left text-xs uppercase text-slate-500">
+                  <tr><th className="w-10 py-1">N.º</th><th>Vence</th><th className="w-32 sm:w-40">Monto</th></tr>
+                </thead>
+                <tbody>
+                  {rows.map((r, i) => (
+                    <tr key={i} className="border-t border-slate-100">
+                      <td className="py-1 tabular-nums text-slate-500">{i + 1}</td>
+                      <td className="pr-2 sm:pr-3"><Input type="date" value={r.date} onChange={(e) => editRow(i, { date: e.target.value })} /></td>
+                      <td><Input type="number" step="0.01" min="0.01" value={r.amount} onChange={(e) => editRow(i, { amount: e.target.value })} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-slate-200 font-medium">
+                    <td colSpan={2} className="py-1.5 text-right">Suma de cuotas</td>
+                    <td className={`pl-3 tabular-nums ${rowsCents === remainingCents ? 'text-emerald-700' : 'text-red-600'}`}>{money(fromCents(rowsCents))}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            )}
+          </div>
+        </div>
+      </Section>
+
+      <FormFooter problems={rows.length === 0 && problems.length === 0 ? ['Define el cronograma de cuotas'] : problems}
+        busy={save.isPending} label="Registrar contrato" dirty={customer !== null || lines.length > 0}
+        summary={amountCents > 0 && <>Monto <b className="ml-1 text-base tabular-nums">{money(fromCents(amountCents))}</b></>} />
+    </form>
+  )
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card p-4">
+      <h2 className="mb-3 text-sm font-semibold text-slate-700">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+function Total({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
+  return (
+    <div className={`flex justify-between ${strong ? 'font-semibold' : 'text-slate-600'}`}>
+      <dt>{label}</dt><dd className="tabular-nums">{money(fromCents(value))}</dd>
+    </div>
+  )
+}
