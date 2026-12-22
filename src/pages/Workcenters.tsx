@@ -120,7 +120,7 @@ export function WorkcenterForm({ item, onClose, onSaved, defaultAgreementId }: {
     <Modal wide open title={item ? 'Editar institución educativa' : 'Nueva institución educativa'} onClose={onClose}
       footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button>
         <Button type="submit" form="workcenter-form" disabled={save.isPending}>Guardar</Button></>}>
-      <form id="workcenter-form" className="grid gap-3 sm:grid-cols-2" onSubmit={(e: FormEvent) => { e.preventDefault(); e.stopPropagation(); save.mutate() }}>
+      <form id="workcenter-form" className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={(e: FormEvent) => { e.preventDefault(); e.stopPropagation(); save.mutate() }}>
         <div className="sm:col-span-2"><ErrorBox error={save.error} /></div>
         <Field label="Convenio *">
           <Select value={form.agreement_id} onChange={(e) => set('agreement_id', e.target.value)} required>

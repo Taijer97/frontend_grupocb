@@ -160,7 +160,7 @@ function UnitDetail({ id, hl }: { id: number; hl: string }) {
         <div className="mt-3"><Ids ids={d.identifiers} hl={hl} /></div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <Card icon={MapPin} title="Dónde está">
           {d.status === 'IN_STOCK' ? <><b className="font-semibold">{d.location}</b><div className="text-slate-500">Disponible para la venta</div></>
             : d.status === 'SOLD' ? <><b className="font-semibold">Con el cliente</b><div className="text-slate-500">Salió de {d.location ?? '—'}</div></>

@@ -37,11 +37,11 @@ export default function StoreSwitcher() {
     )
   }
   return (
-    <label className="relative flex items-center" title="Tienda con la que trabajas: solo ves su stock y sus ventas (los créditos se ven de todas las sedes)">
+    <label className="relative flex min-w-0 items-center" title="Tienda con la que trabajas: solo ves su stock y sus ventas (los créditos se ven de todas las sedes)">
       <Store size={14} className="pointer-events-none absolute left-2.5 text-brand-600" />
       <select value={d.active ?? ''} disabled={set.isPending} aria-label="Tienda"
         onChange={(e) => set.mutate(e.target.value === '' ? null : Number(e.target.value))}
-        className="h-9 max-w-44 cursor-pointer appearance-none truncate rounded-lg border border-slate-200 bg-surface pr-3 pl-7 text-xs font-medium text-slate-700 hover:border-slate-300 sm:max-w-60">
+        className="h-9 w-full max-w-44 min-w-0 cursor-pointer appearance-none truncate rounded-lg border border-slate-200 bg-surface pr-3 pl-7 text-xs font-medium text-slate-700 hover:border-slate-300 lg:max-w-60">
         {d.can_all && <option value="">Todas las tiendas</option>}
         {d.stores.map((s) => <option key={s.id} value={s.id}>{s.name}{s.is_default ? ' (principal)' : ''}</option>)}
       </select>

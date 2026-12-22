@@ -33,7 +33,7 @@ export default function Transfers() {
   return (
     <>
       <PageHeader title="Movimientos de stock" actions={<Link to="/compras/movimientos/nuevo"><Button><Plus size={16} /> Nuevo movimiento</Button></Link>} />
-      <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_1fr_1fr_auto_auto_auto]">
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_1fr_1fr_auto_auto_auto]">
         <div className="relative sm:col-span-2 lg:col-span-1">
           <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
           <Input className="pl-9" placeholder="Producto, código o nota…" value={search} onChange={(e) => reset(setSearch)(e.target.value)} />

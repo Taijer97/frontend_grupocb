@@ -2,14 +2,17 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { FileSpreadsheet, FileText, Lock, LockOpen, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import RegisterProgress from '../components/RegisterProgress'
 import { Button, ConfirmDialog, countActive, EmptyRow, ErrorBox, Field, Input, Modal, MoreFilters, PageHeader, Pager, Select, SkeletonRows } from '../components/ui'
 import { api } from '../lib/api'
 import { useAgreements, usePaymentMethods } from '../lib/catalog'
 import { downloadFile } from '../lib/download'
 import { MONTHS, money } from '../lib/format'
+import { useStamped } from '../lib/registerProgress'
 import { toast } from '../lib/toast'
 import type { ApiList, ApiResponse, DeductionBatch, DeductionLine } from '../lib/types'
 
+const SLOW = 'Sigue en proceso; con muchos socios puede tardar.'
 const PAGE_SIZE = 25
 const NOW = new Date()
 const period = (b: { year: number; month: number }) => `${MONTHS[b.month - 1]} ${b.year}`
@@ -47,7 +50,7 @@ export default function DeductionBatches() {
       <PageHeader title="Generar Planillas" subtitle="Planilla de descuento mensual por convenio: cuotas de créditos y de préstamos personales que se piden descontar a la entidad."
         actions={<Button onClick={() => setCreating(true)}><Plus size={16} /> Generar planilla</Button>} />
 
-      <div className="mb-3 grid gap-2 sm:grid-cols-3 lg:w-2/3">
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3 lg:w-2/3">
         <MoreFilters active={countActive(year, agreementId, state)}>
           <Select value={year} onChange={(e) => reset(setYear)(e.target.value)} aria-label="Año">
             <option value="">Todos los años</option>
@@ -117,6 +120,7 @@ function StateBadge({ closed }: { closed: boolean }) {
 }
 
 function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (b: DeductionBatch) => void }) {
+  const qc = useQueryClient()
   const agreements = useAgreements()
   const methods = usePaymentMethods()
   const next = new Date(NOW.getFullYear(), NOW.getMonth() + 1, 1) // como el sistema anterior: el mes siguiente
@@ -125,21 +129,21 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   const [agreementId, setAgreementId] = useState('')
   const [methodId, setMethodId] = useState('1')
   const [includeLoans, setIncludeLoans] = useState(true)
-  const save = useMutation({
-    mutationFn: () => api<ApiResponse<DeductionBatch>>('/deduction-batches', {
-      method: 'POST', body: { year: Number(year), month: Number(month), agreement_id: Number(agreementId), paymentmethod_id: Number(methodId), include_loans: includeLoans },
-    }),
-    onSuccess: (r) => {
-      toast.success(`Planilla de ${period(r.data)} generada`, `${r.data.agreement} · ${money(r.data.total_amount)}`)
-      onCreated(r.data)
-    },
-  })
+  const save = useStamped(() => api<ApiResponse<DeductionBatch>>('/deduction-batches', {
+    method: 'POST', body: { year: Number(year), month: Number(month), agreement_id: Number(agreementId), paymentmethod_id: Number(methodId), include_loans: includeLoans },
+  }), () => qc.invalidateQueries({ queryKey: ['deduction-batches'] }), (r) => onCreated(r.data))
+  if (save.showing) {
+    return <RegisterProgress done={save.done} what="planilla" customer={period({ year: Number(year), month: Number(month) })}
+      details={[agreements.data?.find((a) => a.id === Number(agreementId))?.shortname, methods.data?.find((m) => m.id === Number(methodId))?.name,
+        save.done && save.data ? money(save.data.data.total_amount) : null].filter((x) => x != null)}
+      saving={`Sumando las cuotas del mes de los créditos${includeLoans ? ' y préstamos' : ''}`} opening="Abriendo la planilla…" slowNote={SLOW} />
+  }
   return (
     <Modal title="Generar planilla de descuento" open onClose={onClose} footer={<>
       <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-      <Button type="submit" form="batch-form" disabled={save.isPending || !agreementId}>{save.isPending ? 'Generando…' : 'Generar'}</Button>
+      <Button type="submit" form="batch-form" disabled={!agreementId}>Generar</Button>
     </>}>
-      <form id="batch-form" className="grid gap-3 sm:grid-cols-2" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
+      <form id="batch-form" className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={(e: FormEvent) => { e.preventDefault(); save.run() }}>
         <div className="sm:col-span-2"><ErrorBox error={save.error} /></div>
         <Field label="Año"><Input type="number" min={2017} max={2100} required value={year} onChange={(e) => setYear(e.target.value)} /></Field>
         <Field label="Mes">
@@ -189,24 +193,30 @@ function BatchDetail({ id, onClose }: { id: number; onClose: () => void }) {
     return (lines.data ?? []).filter((l) => !t || `${l.customer} ${l.dni ?? ''} ${l.codmod ?? ''} ${l.credits.join(' ')} ${(l.loans ?? []).join(' ')}`.toLowerCase().includes(t))
   }, [lines.data, q])
 
-  const done = (msg: string) => () => {
-    toast.success(msg)
-    setConfirm(null)
-    qc.invalidateQueries({ queryKey: ['deduction-batches'] })
-  }
-  const refresh = useMutation({ mutationFn: () => api(`/deduction-batches/${id}/refresh`, { method: 'POST' }), onSuccess: done('Planilla actualizada') })
-  const close = useMutation({ mutationFn: () => api(`/deduction-batches/${id}/close`, { method: 'POST' }), onSuccess: done('Periodo cerrado') })
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['deduction-batches'] })
+  const refresh = useStamped(() => api<ApiResponse<DeductionBatch>>(`/deduction-batches/${id}/refresh`, { method: 'POST' }), invalidate)
+  const close = useStamped(() => api<ApiResponse<DeductionBatch>>(`/deduction-batches/${id}/close`, { method: 'POST' }), invalidate)
   const del = useMutation({
     mutationFn: () => api(`/deduction-batches/${id}`, { method: 'DELETE' }),
-    onSuccess: () => { done('Periodo eliminado')(); onClose() },
+    onSuccess: () => { toast.success('Periodo eliminado'); invalidate(); onClose() },
   })
+
+  // Al actualizar o cerrar se ve la animación en lugar de la planilla; después del sello vuelve, ya con los datos nuevos
+  const sent = refresh.showing ? refresh : close.showing ? close : null
+  if (b && sent) {
+    const now = sent.done && sent.data ? sent.data.data : b
+    return <RegisterProgress done={sent.done} what={sent === refresh ? 'actualización' : 'cierre'} customer={period(b)}
+      details={[b.agreement, b.paymentmethod, ...(sent === refresh && !sent.done ? [] : [money(now.total_amount)])]}
+      saving={sent === refresh ? 'Volviendo a sumar las cuotas con los datos actuales' : 'Bloqueando la planilla del mes'}
+      opening="Volviendo a la planilla…" slowNote={SLOW} />
+  }
 
   return (
     <Modal wide title={b ? `Planilla ${period(b)} · ${b.agreement}` : 'Planilla de descuento'} open onClose={onClose} footer={b && <>
       {!b.closed && <>
         <Button variant="ghost" className="mr-auto text-red-600" onClick={() => setConfirm('delete')}><Trash2 size={15} /> Eliminar</Button>
-        <Button variant="secondary" disabled={refresh.isPending} onClick={() => refresh.mutate()} title="Volver a sumar las cuotas con los datos actuales">
-          <RefreshCw size={15} className={refresh.isPending ? 'animate-spin' : ''} /> Actualizar
+        <Button variant="secondary" onClick={refresh.run} title="Volver a sumar las cuotas con los datos actuales">
+          <RefreshCw size={15} /> Actualizar
         </Button>
         <Button variant="secondary" onClick={() => setConfirm('close')}><Lock size={15} /> Cerrar periodo</Button>
       </>}
@@ -216,7 +226,7 @@ function BatchDetail({ id, onClose }: { id: number; onClose: () => void }) {
       <ErrorBox error={batch.error || lines.error || refresh.error || close.error} />
       {!b ? <p className="text-sm text-slate-500">Cargando…</p> : (
         <>
-          <div className="mb-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="mb-4 stat-grid grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <Info label="Convenio" value={b.agreement} hint={b.agreement_name} />
             <Info label="Forma de pago" value={b.paymentmethod} />
             <Info label="Créditos" value={money(b.credit_amount)} hint={`${b.credit_customer_count.toLocaleString('es-PE')} cuotas`} />
@@ -264,7 +274,7 @@ function BatchDetail({ id, onClose }: { id: number; onClose: () => void }) {
 
       <Modal title="Cerrar periodo" open={confirm === 'close'} onClose={() => setConfirm(null)} footer={<>
         <Button variant="secondary" onClick={() => setConfirm(null)}>Cancelar</Button>
-        <Button disabled={close.isPending} onClick={() => close.mutate()}><Lock size={15} /> Cerrar periodo</Button>
+        <Button onClick={() => { setConfirm(null); close.run() }}><Lock size={15} /> Cerrar periodo</Button>
       </>}>
         <p className="text-sm">Una vez cerrado ya no se podrá actualizar ni eliminar este periodo. ¿Continuar?</p>
       </Modal>

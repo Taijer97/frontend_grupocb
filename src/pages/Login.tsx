@@ -122,7 +122,7 @@ export default function Login() {
             {busy ? <><span aria-hidden className="btn-spinner" /> Verificando…</> : 'Iniciar sesión'}
           </Button>
           <details className="mt-4 text-center text-xs text-slate-500">
-            <summary className="cursor-pointer select-none hover:text-slate-700 dark:hover:text-slate-300">¿Olvidaste tu contraseña?</summary>
+            <summary className="cursor-pointer select-none hover:text-slate-700">¿Olvidaste tu contraseña?</summary>
             <p className="mt-2 text-left leading-relaxed">
               Pide al administrador una <b>contraseña provisional</b>. Entra con ella y el sistema te pedirá crear una nueva.
             </p>

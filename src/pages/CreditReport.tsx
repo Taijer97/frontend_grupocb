@@ -169,7 +169,7 @@ export default function CreditReport() {
             </div>
 
             {/* Socio y crédito */}
-            <div className="mt-4 grid gap-4 sm:grid-cols-2 print:grid-cols-2">
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-2">
               <Section title="Socio">
                 <Dl rows={[
                   ['Nombre', <b key="n">{c.cus_name}</b>],

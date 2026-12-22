@@ -70,7 +70,7 @@ function ProfileView({ data, onSaved }: { data: ProfileData; onSaved: () => void
         </dl>
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_340px]">
         <PersonalForm data={data} onSaved={onSaved} />
         <div className="space-y-5">
           <Card title="Tiendas y roles" icon={<Building2 size={16} />}>

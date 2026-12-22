@@ -160,13 +160,13 @@ export default function ExpenseReport() {
 
                   {r.stores.map((s) => (
                     <Section key={s.store_id} title={`Detalle · ${s.store_name}`} className="mt-6">
-                      {/* en celular la tabla se desliza; la hoja impresa no cambia */}
+                      {/* en celular el comprobante y el proveedor van debajo de la descripción; la hoja impresa no cambia */}
                       <div className="-mx-5 overflow-x-auto px-5 sm:mx-0 sm:overflow-visible sm:px-0 print:mx-0 print:overflow-visible print:px-0">
-                      <table className="w-full min-w-[34rem] border-collapse sm:min-w-0 print:min-w-0">
+                      <table className="w-full border-collapse">
                         <thead>
                           <tr className="border-b border-slate-300 text-left text-[10px] font-semibold tracking-wide text-slate-500 uppercase">
                             <th className="py-1 pr-2">Fecha</th><th className="py-1 pr-2">Categoría</th><th className="py-1 pr-2">Descripción</th>
-                            <th className="py-1 pr-2">Comprobante</th><th className="py-1 pr-2">Pagado a</th><th className="py-1 text-right">Monto</th>
+                            <th className="py-1 pr-2 not-print:max-sm:hidden">Comprobante</th><th className="py-1 pr-2 not-print:max-sm:hidden">Pagado a</th><th className="py-1 text-right">Monto</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -174,16 +174,18 @@ export default function ExpenseReport() {
                             <tr key={e.id} className="avoid-break border-b border-slate-100 align-top">
                               <td className="py-1 pr-2 whitespace-nowrap tabular-nums">{fmtDate(e.date)}</td>
                               <td className="py-1 pr-2">{e.category}</td>
-                              <td className="py-1 pr-2">{e.description}{e.note ? <span className="block text-[10.5px] text-slate-500">{e.note}</span> : null}</td>
-                              <td className="py-1 pr-2 whitespace-nowrap">{voucherText(e)}</td>
-                              <td className="py-1 pr-2">{e.payee ?? '—'}{e.payee_doc ? <span className="block text-[10.5px] text-slate-500">{e.payee_doc}</span> : null}</td>
+                              <td className="py-1 pr-2">{e.description}{e.note ? <span className="block text-[10.5px] text-slate-500">{e.note}</span> : null}
+                                <span className="block text-[10.5px] text-slate-500 sm:hidden print:hidden">{[voucherText(e), e.payee].filter(Boolean).join(' · ')}</span></td>
+                              <td className="py-1 pr-2 whitespace-nowrap not-print:max-sm:hidden">{voucherText(e)}</td>
+                              <td className="py-1 pr-2 not-print:max-sm:hidden">{e.payee ?? '—'}{e.payee_doc ? <span className="block text-[10.5px] text-slate-500">{e.payee_doc}</span> : null}</td>
                               <td className="py-1 text-right whitespace-nowrap tabular-nums">{money(e.amount)}</td>
                             </tr>
                           ))}
                         </tbody>
                         <tfoot>
                           <tr className="font-semibold">
-                            <td colSpan={5} className="pt-1.5 pr-2 text-right">Total {s.store_name} ({s.count} {s.count === 1 ? 'gasto' : 'gastos'})</td>
+                            <td colSpan={2} className="not-print:max-sm:hidden" />
+                            <td colSpan={3} className="pt-1.5 pr-2 text-right">Total {s.store_name} ({s.count} {s.count === 1 ? 'gasto' : 'gastos'})</td>
                             <td className="pt-1.5 text-right whitespace-nowrap tabular-nums">{money(s.amount)}</td>
                           </tr>
                         </tfoot>
@@ -229,9 +231,9 @@ function Section({ title, className = '', children }: { title: string; className
 
 function Kpi({ label, value, hint, strong }: { label: string; value: string; hint?: string; strong?: boolean }) {
   return (
-    <div className="min-w-0 px-3 py-2">
+    <div className="min-w-0 px-3 py-2 not-print:max-sm:px-2">
       <div className="text-[10px] font-semibold tracking-wide text-slate-500 uppercase">{label}</div>
-      <div className={`tabular-nums break-words ${strong ? 'text-lg font-bold text-brand-700' : 'text-base font-semibold'}`}>{value}</div>
+      <div className={`tabular-nums break-words ${strong ? 'text-lg font-bold text-brand-700 not-print:max-sm:text-[15px]' : 'text-base font-semibold not-print:max-sm:text-[13px]'}`}>{value}</div>
       {hint && <div className="text-[10.5px] text-slate-500">{hint}</div>}
     </div>
   )

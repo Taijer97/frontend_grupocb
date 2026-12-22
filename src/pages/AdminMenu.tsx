@@ -37,7 +37,7 @@ export default function AdminMenu() {
           <Button disabled={!dirty || !editable || save.isPending} onClick={() => save.mutate()}><Save size={15} /> Guardar</Button>
         </>} />
       <ErrorBox error={q.error ?? save.error} />
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {MENU.filter((g) => g.label !== 'Inicio').map((g) => (
           <section key={g.label} className="rounded-xl border border-slate-200 bg-surface shadow-card">
             <h2 className="flex items-center gap-2 border-b border-slate-200 px-4 py-2.5 text-sm font-semibold"><g.icon size={16} className="text-slate-500" /> {g.label}</h2>

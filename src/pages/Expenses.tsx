@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, Plus, Search, Send, Tags } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import RegisterProgress from '../components/RegisterProgress'
 import { Button, EmptyRow, ErrorBox, Field, Input, Modal, PageHeader, Pager, Select, SkeletonRows, useDebounced } from '../components/ui'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -12,7 +13,7 @@ import {
 } from '../lib/expenses'
 import { fmtDate, fmtDateTime, money } from '../lib/format'
 import { UI, useCan } from '../lib/permissions'
-import { toast } from '../lib/toast'
+import { useStamped } from '../lib/registerProgress'
 import type { ApiResponse } from '../lib/types'
 
 /*
@@ -176,24 +177,19 @@ function ExpenseForm({ expense, onClose, onVoid }: { expense: Expense | null; on
     else if (stores.data?.length === 1) upd({ store_id: String(stores.data[0].id) })
   }, [expense, f.store_id, scope.data, stores.data])
 
-  const save = useMutation({
-    mutationFn: () => {
-      const body = {
-        ...f, store_id: Number(f.store_id), category_id: Number(f.category_id), amount: f.amount,
-        voucher_number: f.voucher_type === 'SIN' ? null : f.voucher_number || null,
-        payee: f.payee || null, payee_doc: f.payee_doc || null, note: f.note || null,
-      }
-      return expense
-        ? api<ApiResponse<Expense>>(`/expenses/${expense.id}`, { method: 'PUT', body })
-        : api<ApiResponse<Expense>>('/expenses', { method: 'POST', body })
-    },
-    onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: ['expenses'] })
-      qc.invalidateQueries({ queryKey: ['expense-report'] })
-      toast.success(expense ? 'Gasto actualizado' : 'Gasto registrado', `${r.data.description} · ${money(r.data.amount)}`)
-      onClose()
-    },
-  })
+  // Al guardar se ve la animación en lugar del formulario (que conserva lo escrito por si hay un error)
+  const save = useStamped(() => {
+    const body = {
+      ...f, store_id: Number(f.store_id), category_id: Number(f.category_id), amount: f.amount,
+      voucher_number: f.voucher_type === 'SIN' ? null : f.voucher_number || null,
+      payee: f.payee || null, payee_doc: f.payee_doc || null, note: f.note || null,
+    }
+    return api<ApiResponse<Expense>>(expense ? `/expenses/${expense.id}` : '/expenses', { method: expense ? 'PUT' : 'POST', body })
+  }, () => {
+    qc.invalidateQueries({ queryKey: ['expenses'] })
+    qc.invalidateQueries({ queryKey: ['expense-report'] })
+    qc.invalidateQueries({ queryKey: ['expense-periods'] }) // el total a rendir del mes
+  }, onClose)
 
   const problems = [
     !f.store_id && 'Elige la sede',
@@ -205,6 +201,14 @@ function ExpenseForm({ expense, onClose, onVoid }: { expense: Expense | null; on
     f.payee_doc && !/^(\d{8}|\d{11})$/.test(f.payee_doc) && 'El RUC tiene 11 dígitos y el DNI 8',
   ].filter(Boolean) as string[]
 
+  if (save.showing) {
+    return (
+      <RegisterProgress done={save.done} what={expense ? 'editar gasto' : 'gasto'} customer={f.description.trim()}
+        details={[money(f.amount), cats.data?.find((c) => String(c.id) === f.category_id)?.name, stores.data?.find((s) => String(s.id) === f.store_id)?.name].filter(Boolean) as string[]}
+        saving={expense ? 'Actualizando el gasto y los totales del mes' : 'Guardando el gasto y su comprobante'} opening="Volviendo a Gastos de oficina…" />
+    )
+  }
+
   return (
     <Modal open wide title={expense ? (expense.voided ? 'Gasto anulado' : readOnly ? 'Gasto' : 'Editar gasto') : 'Registrar gasto'} onClose={onClose}
       footer={<>
@@ -213,8 +217,8 @@ function ExpenseForm({ expense, onClose, onVoid }: { expense: Expense | null; on
         )}
         <Button variant="secondary" onClick={onClose}>{readOnly ? 'Cerrar' : 'Cancelar'}</Button>
         {!readOnly && (
-          <Button disabled={problems.length > 0 || save.isPending} title={problems.join('\n')} onClick={() => save.mutate()}>
-            {save.isPending ? 'Guardando…' : expense ? 'Guardar cambios' : 'Registrar gasto'}
+          <Button disabled={problems.length > 0} title={problems.join('\n')} onClick={save.run}>
+            {expense ? 'Guardar cambios' : 'Registrar gasto'}
           </Button>
         )}
       </>}>
@@ -224,7 +228,7 @@ function ExpenseForm({ expense, onClose, onVoid }: { expense: Expense | null; on
           Anulado por {expense.void_by ?? '—'} el {fmtDateTime(expense.void_time)}: «{expense.void_reason}»
         </p>
       )}
-      <fieldset disabled={readOnly} className="grid gap-3 sm:grid-cols-2">
+      <fieldset disabled={readOnly} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Sede *">
           <Select value={f.store_id} onChange={(e) => upd({ store_id: e.target.value })}>
             <option value="">— Elegir —</option>
@@ -277,21 +281,22 @@ function ExpenseForm({ expense, onClose, onVoid }: { expense: Expense | null; on
 function VoidDialog({ expense, onClose }: { expense: Expense; onClose: () => void }) {
   const qc = useQueryClient()
   const [reason, setReason] = useState('')
-  const voidIt = useMutation({
-    mutationFn: () => api(`/expenses/${expense.id}/void`, { method: 'POST', body: { reason: reason.trim() } }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['expenses'] })
-      qc.invalidateQueries({ queryKey: ['expense-report'] })
-      toast.success('Gasto anulado', expense.description)
-      onClose()
-    },
-  })
+  const voidIt = useStamped(() => api(`/expenses/${expense.id}/void`, { method: 'POST', body: { reason: reason.trim() } }), () => {
+    qc.invalidateQueries({ queryKey: ['expenses'] })
+    qc.invalidateQueries({ queryKey: ['expense-report'] })
+    qc.invalidateQueries({ queryKey: ['expense-periods'] }) // el total a rendir del mes
+  }, onClose)
+  if (voidIt.showing) {
+    return <RegisterProgress done={voidIt.done} what="anular gasto" customer={expense.description}
+      details={[money(expense.amount), fmtDate(expense.date), expense.store_name].filter((x) => x != null)}
+      saving="Retirando el gasto de los totales y el reporte" opening="Queda en el historial como anulado" />
+  }
   return (
     <Modal open title="Anular gasto" onClose={onClose}
       footer={<>
         <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-        <Button className="!bg-red-600 hover:!bg-red-700" disabled={reason.trim().length < 3 || voidIt.isPending} onClick={() => voidIt.mutate()}>
-          {voidIt.isPending ? 'Anulando…' : 'Anular gasto'}
+        <Button className="!bg-red-600 hover:!bg-red-700" disabled={reason.trim().length < 3} onClick={voidIt.run}>
+          Anular gasto
         </Button>
       </>}>
       <ErrorBox error={voidIt.error} />

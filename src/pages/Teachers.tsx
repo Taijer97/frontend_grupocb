@@ -2,12 +2,14 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Building2, Plus, Search, Trash2, X } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import RegisterProgress from '../components/RegisterProgress'
 import UbigeoPicker from '../components/UbigeoPicker'
 import { Badge, Button, ConfirmDialog, countActive, EmptyRow, ErrorBox, Field, Input, Modal, MoreFilters, PageHeader, Pager, Select, SkeletonRows, useDebounced } from '../components/ui'
 import { ApiError, api } from '../lib/api'
 import { useAgreements } from '../lib/catalog'
 import { fmtDate, money } from '../lib/format'
 import type { ApiList, Teacher, TeacherRow, Ubigeo, Workcenter } from '../lib/types'
+import { useStamped } from '../lib/registerProgress'
 import { toast } from '../lib/toast'
 import { WorkcenterForm } from './Workcenters'
 
@@ -160,33 +162,34 @@ function TeacherForm({ item, onClose, onCreated }: { item: Teacher | null; onClo
   const agreement = agreements.data?.find((a) => String(a.id) === form.agreement_id)
   const pnp = agreement?.collection_format === 'PNP'
 
-  const save = useMutation({
-    mutationFn: () => {
-      const nul = (v: string) => (v.trim() ? v.trim() : null)
-      const body = {
-        ...form, birthday: nul(form.birthday), address: nul(form.address), phone: nul(form.phone), phonemobile: nul(form.phonemobile),
-        email: nul(form.email), cw_appointment: nul(form.cw_appointment), note: nul(form.note),
-        ca_income: nul(form.ca_income), ca_netincome: nul(form.ca_netincome), ca_creditlimit: nul(form.ca_creditlimit),
-        ca_conditioncode: nul(form.ca_conditioncode), agreement_id: form.agreement_id ? Number(form.agreement_id) : null,
-        ca_modularcode: pnp ? null : nul(form.ca_modularcode), ca_appointmentcode: pnp ? null : nul(form.ca_appointmentcode),
-        ca_codofin: pnp ? nul(form.ca_codofin) : null, ca_cip: pnp ? nul(form.ca_cip) : null,
-        ubigeo_id: ubigeo?.id ?? null, workcenter_id: workcenter?.id ?? null,
-      }
-      return api<Teacher>(item ? `/teachers/${item.id}` : '/teachers', { method: item ? 'PUT' : 'POST', body })
-    },
-    onSuccess: (t) => {
-      toast.success(item ? 'Docente actualizado' : 'Docente registrado')
-      qc.invalidateQueries({ queryKey: ['teachers'] })
-      qc.setQueryData(['teacher', t.id], t)
-      if (item) onClose()
-      else onCreated(t.id)
-    },
-  })
+  // Al guardar se ve la animación en lugar del formulario (que conserva lo escrito por si hay un error)
+  const save = useStamped(() => {
+    const nul = (v: string) => (v.trim() ? v.trim() : null)
+    const body = {
+      ...form, birthday: nul(form.birthday), address: nul(form.address), phone: nul(form.phone), phonemobile: nul(form.phonemobile),
+      email: nul(form.email), cw_appointment: nul(form.cw_appointment), note: nul(form.note),
+      ca_income: nul(form.ca_income), ca_netincome: nul(form.ca_netincome), ca_creditlimit: nul(form.ca_creditlimit),
+      ca_conditioncode: nul(form.ca_conditioncode), agreement_id: form.agreement_id ? Number(form.agreement_id) : null,
+      ca_modularcode: pnp ? null : nul(form.ca_modularcode), ca_appointmentcode: pnp ? null : nul(form.ca_appointmentcode),
+      ca_codofin: pnp ? nul(form.ca_codofin) : null, ca_cip: pnp ? nul(form.ca_cip) : null,
+      ubigeo_id: ubigeo?.id ?? null, workcenter_id: workcenter?.id ?? null,
+    }
+    return api<Teacher>(item ? `/teachers/${item.id}` : '/teachers', { method: item ? 'PUT' : 'POST', body })
+  }, (t) => {
+    qc.invalidateQueries({ queryKey: ['teachers'] })
+    qc.setQueryData(['teacher', t.id], t)
+  }, (t) => (item ? onClose() : onCreated(t.id)))
   const del = useMutation({
     mutationFn: () => api(`/teachers/${item!.id}`, { method: 'DELETE' }),
     onSuccess: () => { toast.success('Docente eliminado'); qc.invalidateQueries({ queryKey: ['teachers'] }); onClose() },
   })
   const err = (f: string) => (save.error instanceof ApiError ? save.error.errors?.find((e) => e.field === f)?.message : undefined)
+
+  if (save.showing) {
+    return <RegisterProgress done={save.done} what={item ? 'editar docente' : 'docente'} customer={[form.lastpatname, form.lastmatname, form.firstname].map((x) => x.trim()).filter(Boolean).join(' ')}
+      details={[`DNI ${form.dni}`, agreement?.shortname, workcenter?.name].filter((x) => x != null)}
+      saving="Guardando los datos del docente" opening={item ? 'Volviendo a Docentes…' : 'Abriendo la ficha del docente…'} />
+  }
 
   return (
     <Modal wide="xl" open title={item ? item.fullname : 'Nuevo docente'} onClose={onClose}
@@ -195,9 +198,9 @@ function TeacherForm({ item, onClose, onCreated }: { item: Teacher | null; onClo
           <Button variant="secondary" className="mr-auto text-red-600" onClick={() => setDeleting(true)}><Trash2 size={15} /> Eliminar</Button>
         )}
         <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-        <Button type="submit" form="teacher-form" disabled={save.isPending}>Guardar</Button>
+        <Button type="submit" form="teacher-form">Guardar</Button>
       </>}>
-      <form id="teacher-form" className="grid gap-5 sm:grid-cols-4" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
+      <form id="teacher-form" className="grid grid-cols-1 gap-5 sm:grid-cols-4" onSubmit={(e: FormEvent) => { e.preventDefault(); save.run() }}>
         <div className="sm:col-span-4"><ErrorBox error={save.error ?? del.error} /></div>
         <Section title="Información general" color="text-sky-600">
           <Field label="DNI *" error={err('dni')}><Input value={form.dni} onChange={digits('dni')} required minLength={8} maxLength={8} inputMode="numeric" autoFocus={!item} /></Field>

@@ -54,7 +54,7 @@ export default function AdminHome() {
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="rounded-xl border border-slate-200 bg-surface shadow-card">
           <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Usuarios activos por rol</h2>
           <ul className="space-y-3 p-4">

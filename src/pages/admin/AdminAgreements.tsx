@@ -82,7 +82,7 @@ function AgreementForm({ item, onClose }: { item: AgreementAdmin | null; onClose
     <Modal wide open title={item ? `Convenio ${item.shortname}` : 'Nuevo convenio'} onClose={onClose}
       footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button>
         <Button type="submit" form="agreement-form" disabled={save.isPending}>Guardar</Button></>}>
-      <form id="agreement-form" className="grid gap-3 sm:grid-cols-2" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
+      <form id="agreement-form" className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
         <div className="sm:col-span-2"><ErrorBox error={save.error} /></div>
         <Field label="Nombre *" error={err('name')}><Input required minLength={2} maxLength={64} value={form.name} onChange={(e) => set('name', e.target.value)} /></Field>
         <Field label="Abreviatura *" error={err('shortname')}><Input required maxLength={24} value={form.shortname} onChange={(e) => set('shortname', e.target.value.toUpperCase())} placeholder="UGELCP" /></Field>

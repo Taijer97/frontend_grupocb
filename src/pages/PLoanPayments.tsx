@@ -25,7 +25,7 @@ export default function PLoanPayments() {
   return (
     <>
       <PageHeader title="Pagos de préstamos" />
-      <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <div className="relative lg:col-span-2">
           <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
           <Input className="pl-9" placeholder="DNI, nombre, código de préstamo o recibo…" value={search} onChange={(e) => reset(setSearch)(e.target.value)} />

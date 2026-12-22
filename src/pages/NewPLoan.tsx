@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import RegisterProgress from '../components/RegisterProgress'
 import { CustomerPicker } from '../components/SaleLines'
 import { Button, ErrorBox, Field, Input, PageHeader, Select, useDebounced } from '../components/ui'
 import { api } from '../lib/api'
 import { usePaymentMethods } from '../lib/catalog'
 import { fmtDate, money } from '../lib/format'
-import { toast } from '../lib/toast'
+import { useAfterStamp, withMinTime } from '../lib/registerProgress'
 import type { ApiResponse, Customer } from '../lib/types'
 
 interface Info {
@@ -40,17 +41,18 @@ export default function NewPLoan() {
     queryFn: () => api<ApiResponse<Quote>>('/ploans/quote', { method: 'POST', body: quoteBody }).then((r) => r.data),
     enabled: valid,
   })
+  // La animación espera a la respuesta; al confirmar se ve el sello un momento y recién se abre el préstamo
+  const afterStamp = useAfterStamp()
   const save = useMutation({
-    mutationFn: () => api<ApiResponse<{ id: number }>>('/ploans', {
+    mutationFn: () => withMinTime(api<ApiResponse<{ id: number }>>('/ploans', {
       method: 'POST',
       body: { customer_id: customer!.id, paymentmethod_id: Number(f.method), amount: f.amount, interest_rate: f.rate,
         installment_count: Number(f.count), payment_day: Number(f.day), grace_period: Number(f.grace || 0),
         deposit_bank: f.bank || null, deposit_account: f.account || null, observation: f.note || null },
-    }),
+    })),
     onSuccess: (r) => {
-      toast.success('Préstamo registrado', 'Queda pendiente de aprobación')
       qc.invalidateQueries({ queryKey: ['ploans'] })
-      nav(`/prestamos?ver=${r.data.id}`)
+      afterStamp(() => nav(`/prestamos?ver=${r.data.id}`))
     },
   })
   const i = info.data
@@ -59,7 +61,7 @@ export default function NewPLoan() {
   return (
     <>
       <PageHeader title="Nuevo préstamo personal" subtitle="Se registra pendiente; un responsable lo aprueba y recién ahí se genera el cronograma." />
-      <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_380px]">
         <div className="space-y-4">
           <section className="rounded-xl border border-slate-200 bg-surface p-4 shadow-card">
             <h2 className="mb-2 text-sm font-semibold">Socio</h2>
@@ -88,7 +90,7 @@ export default function NewPLoan() {
 
           <section className="rounded-xl border border-slate-200 bg-surface p-4 shadow-card">
             <h2 className="mb-3 text-sm font-semibold">Datos del préstamo</h2>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Field label="Monto otorgado (S/) *"><Input inputMode="decimal" value={f.amount} onChange={set('amount')} placeholder="0.00" /></Field>
               <Field label="% interés (simple) *"><Input inputMode="decimal" value={f.rate} onChange={set('rate')} /></Field>
               <Field label="Nº de cuotas *"><Input type="number" min={1} max={60} value={f.count} onChange={set('count')} /></Field>
@@ -106,7 +108,7 @@ export default function NewPLoan() {
           <ErrorBox error={save.error} />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => nav('/prestamos')}>Cancelar</Button>
-            <Button disabled={!customer || !valid || !quote.data || save.isPending} onClick={() => save.mutate()}>
+            <Button disabled={!customer || !valid || !quote.data || save.isPending || save.isSuccess} onClick={() => save.mutate()}>
               {save.isPending ? 'Registrando…' : 'Registrar préstamo'}
             </Button>
           </div>
@@ -132,6 +134,11 @@ export default function NewPLoan() {
           )}
         </aside>
       </div>
+      {(save.isPending || save.isSuccess) && (
+        <RegisterProgress done={save.isSuccess} what="préstamo" customer={customer?.name ?? ''}
+          details={[money(f.amount), `${f.count} ${Number(f.count) === 1 ? 'cuota' : 'cuotas'}`]}
+          saving="Guardando la solicitud de préstamo" opening="Queda pendiente de aprobación · abriendo…" />
+      )}
     </>
   )
 }

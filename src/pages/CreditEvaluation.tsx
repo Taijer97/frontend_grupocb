@@ -2,10 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Camera, CheckCircle2, FileText, FileUp, QrCode, RefreshCw, Save, Search, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import RegisterProgress from '../components/RegisterProgress'
 import { Button, ErrorBox, Field, Input, Modal, PageHeader } from '../components/ui'
 import { api } from '../lib/api'
 import { fmtDate, fmtDateTime, money } from '../lib/format'
 import { cameraAvailable, isPdf, readQr, readQrFrame } from '../lib/qr'
+import { useStamped } from '../lib/registerProgress'
 import { toast } from '../lib/toast'
 
 /*
@@ -70,10 +72,10 @@ export default function CreditEvaluation() {
     queryFn: () => api<{ data: Result }>('/credit-eval/preview', { method: 'POST', body: { dni, boleta, priority_mode: priority, subtract_ignored: subtract } }).then((r) => r.data),
     enabled: !!boleta && /^\d{8}$/.test(dni),
   })
-  const save = useMutation({
-    mutationFn: () => api<{ data: { id: number } }>('/credit-evaluations', { method: 'POST', body: { dni, boleta, priority_mode: priority, subtract_ignored: subtract, note: [note.trim(), sim].filter(Boolean).join(' · ').slice(0, 500) || null } }),
-    onSuccess: (r) => { setSavedId(r.data.id); qc.invalidateQueries({ queryKey: ['credit-eval', dni] }); toast.success('Evaluación guardada') },
-  })
+  const save = useStamped(
+    () => api<{ data: { id: number } }>('/credit-evaluations', { method: 'POST', body: { dni, boleta, priority_mode: priority, subtract_ignored: subtract, note: [note.trim(), sim].filter(Boolean).join(' · ').slice(0, 500) || null } }),
+    (r) => { setSavedId(r.data.id); qc.invalidateQueries({ queryKey: ['credit-eval', dni] }) },
+  )
 
   const reset = () => { setBoleta(null); setPdf(null); setNote(''); setSavedId(null); setPriority(true); setSubtract(false) }
   const search = (e: FormEvent) => {
@@ -97,6 +99,11 @@ export default function CreditEvaluation() {
     <>
       <PageHeader title="Evaluación crediticia"
         subtitle="Busca al socio por DNI, lee su boleta MINEDU con el QR y mira cuánta cuota puede pagar." />
+      {save.showing && boleta && preview.data && (
+        <RegisterProgress done={save.done} what="evaluación" customer={c?.customer?.name ?? `${boleta.apellidos} ${boleta.nombres}`}
+          details={[`Boleta ${boleta.periodo}`, STATUS_SHORT[preview.data.status], `disponible ${money(preview.data.available)}`]}
+          saving="Guardando en el historial del socio" opening="Volviendo a la evaluación…" />
+      )}
 
       <form onSubmit={search} className="mb-4 flex flex-wrap items-end gap-2">
         <Field label="DNI del socio" className="w-48">
@@ -107,7 +114,7 @@ export default function CreditEvaluation() {
         {(dni || boleta) && <Button type="button" variant="secondary" onClick={() => { reset(); setDniInput(''); setSp({}, { replace: true }) }}>Nueva evaluación</Button>}
       </form>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="space-y-4">
           <Section title="Socio y créditos vigentes">
             {!dni ? <p className="text-sm text-slate-500">Escribe el DNI, o lee primero la boleta y se busca solo.</p>
@@ -138,7 +145,7 @@ export default function CreditEvaluation() {
                 <div className="mt-3 flex justify-end">
                   {savedId
                     ? <span className="text-sm text-emerald-700 dark:text-emerald-300">Guardada en el historial del socio (n.º {savedId}).</span>
-                    : <Button disabled={!preview.data || save.isPending || !/^\d{8}$/.test(dni)} onClick={() => save.mutate()}><Save size={15} /> {save.isPending ? 'Guardando…' : 'Guardar evaluación'}</Button>}
+                    : <Button disabled={!preview.data || !/^\d{8}$/.test(dni)} onClick={save.run}><Save size={15} /> Guardar evaluación</Button>}
                 </div>
               </Section>
             </>
@@ -172,7 +179,7 @@ function CustomerPanel({ c, onOpen, savedId }: { c: CustomerEval; onOpen: (id: n
             <div className="mt-1 text-xs text-slate-500">Padrón: ingresos {money(c.customer.income)} · liquidez {money(c.customer.credit_limit)}</div>
           )}
         </div>
-      ) : <p className="text-slate-600 dark:text-slate-400">No está registrado como socio: no tiene créditos con la cooperativa.</p>}
+      ) : <p className="text-slate-600">No está registrado como socio: no tiene créditos con la cooperativa.</p>}
 
       {c.credits.length > 0 ? (
         <>
@@ -195,7 +202,7 @@ function CustomerPanel({ c, onOpen, savedId }: { c: CustomerEval; onOpen: (id: n
             </tfoot>
           </table>
         </>
-      ) : c.customer && <p className="text-slate-600 dark:text-slate-400">Sin créditos con saldo.</p>}
+      ) : c.customer && <p className="text-slate-600">Sin créditos con saldo.</p>}
 
       {c.history.length > 0 && (
         <div>
@@ -278,9 +285,9 @@ function BoletaReader({ onRead, hasBoleta }: { onRead: (b: Boleta, pdf: string |
         onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f && !working) void fromFile(f) }}
         className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-6 text-center text-sm outline-none transition
-          focus-visible:border-brand-500 ${over ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/10' : 'border-slate-300 hover:border-slate-400 dark:border-slate-600'}`}>
+          focus-visible:border-brand-500 ${over ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/10' : 'border-slate-300 hover:border-slate-400'}`}>
         {working ? (
-          <><RefreshCw size={22} className="animate-spin text-slate-400" /><span className="text-slate-600 dark:text-slate-400">{busy ?? 'Abriendo la boleta…'}</span></>
+          <><RefreshCw size={22} className="animate-spin text-slate-400" /><span className="text-slate-600">{busy ?? 'Abriendo la boleta…'}</span></>
         ) : (
           <>
             <QrCode size={26} className="text-slate-400" />
@@ -381,11 +388,11 @@ function CaptchaDialog({ session, onClose, onRead }: { session: { id: string; ca
       <form id="captcha-form" onSubmit={(e) => { e.preventDefault(); setMsg(null); validate.mutate() }}>
         <ErrorBox error={validate.error ?? reload.error} />
         {msg && <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">{msg}</p>}
-        <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">Escribe el código que muestra la imagen; va todo en mayúsculas (se pone solo).</p>
+        <p className="mb-3 text-sm text-slate-600">Escribe el código que muestra la imagen; va todo en mayúsculas (se pone solo).</p>
         <div className="mb-3 flex items-center gap-2">
           <img src={src} alt="Código de verificación" className="h-16 rounded border border-slate-200 bg-white" />
           <button type="button" onClick={() => reload.mutate()} disabled={reload.isPending} title="Otra imagen"
-            className="rounded p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-700"><RefreshCw size={17} className={reload.isPending ? 'animate-spin' : ''} /></button>
+            className="rounded p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700"><RefreshCw size={17} className={reload.isPending ? 'animate-spin' : ''} /></button>
         </div>
         <Field label="Código"><Input value={text} autoFocus maxLength={16} autoComplete="off" autoCapitalize="characters" spellCheck={false} onChange={(e) => setText(e.target.value.toUpperCase().replace(/\s/g, ''))} className="text-lg tracking-widest uppercase" /></Field>
       </form>
@@ -501,13 +508,13 @@ function Simulator({ r, c, onSummary }: { r: Result; c: CustomerEval; onSummary:
 
   return (
     <Section title="Simulación de nuevo crédito">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="Monto de productos (S/)">
           <Input type="number" inputMode="decimal" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`Hasta ${money(maxNew(n))}`} className="tabular-nums" />
         </Field>
         <Field label="Cuotas">
           <select value={n} onChange={(e) => setN(Number(e.target.value))}
-            className="h-9 w-full rounded-lg border border-slate-300 bg-surface px-2 text-sm dark:border-slate-600">
+            className="h-9 w-full rounded-lg border border-slate-300 bg-surface px-2 text-sm">
             {PLAZOS.map((k) => <option key={k} value={k}>{k} meses</option>)}
           </select>
         </Field>
@@ -582,7 +589,7 @@ function BoletaPanel({ b, pdf }: { b: Boleta; pdf: string | null }) {
         <div className="font-semibold">{b.apellidos} {b.nombres} <span className="font-normal text-slate-500">· DNI {b.dni}</span></div>
         <div className="text-xs text-slate-500">{[b.ugel, b.centro_trabajo, b.cargo, b.tipo_servidor, b.regimen_ley, b.situacion].filter(Boolean).join(' · ')}</div>
       </div>
-      <div className="grid gap-4 text-xs sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2">
         {list('Ingresos', b.ingresos, b.total_ingresos)}
         {list('Descuentos', b.descuentos, b.total_descuentos)}
       </div>

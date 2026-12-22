@@ -1,10 +1,11 @@
 import CountUp from '../components/CountUp'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Eye, Plus, Printer, Search, Trash2, X } from 'lucide-react'
 import PendingDeletion from '../components/PendingDeletion'
+import RegisterProgress from '../components/RegisterProgress'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { toast } from '../lib/toast'
+import { useStamped } from '../lib/registerProgress'
 import { useCan } from '../lib/permissions'
 import { UI } from '../lib/permissions'
 import { countActive, EmptyRow, ErrorBox, Input, Modal, MoreFilters, PageHeader, Pager, Select, SkeletonRows, useDebounced, Button } from '../components/ui'
@@ -98,13 +99,13 @@ export default function PLoans() {
         </button>
       )}
       {s && (
-        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <div className="mb-4 stat-grid grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Kpi label="Préstamos vigentes (en curso y aplazados)" value={s.active_count.toLocaleString('es-PE')} />
           <Kpi label="Otorgado (vigentes)" value={money(s.active_granted)} />
           <Kpi label="Por cobrar (vigentes)" value={money(s.active_pending)} />
         </div>
       )}
-      <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <div className="relative lg:col-span-2">
           <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
           <Input className="pl-9" placeholder="DNI, código modular, nombre o código de préstamo…" value={search} onChange={(e) => reset(setSearch)(e.target.value)} />
@@ -171,7 +172,7 @@ function Kpi({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-surface px-4 py-3 shadow-card">
       <div className="text-xs text-slate-500">{label}</div>
-      <div className="mt-0.5 text-xl font-semibold text-slate-900 tabular-nums"><CountUp text={value} /></div>
+      <div className="mt-0.5 text-lg font-semibold sm:text-xl text-slate-900 tabular-nums"><CountUp text={value} /></div>
     </div>
   )
 }
@@ -188,24 +189,20 @@ export function PLoanView({ id, onClose }: { id: number; onClose: () => void }) 
   const th = 'px-2 py-1.5'
   const [rejecting, setRejecting] = useState(false)
   const [note, setNote] = useState('')
-  const decide = useMutation({
-    mutationFn: (ok: boolean) => api(`/ploans/${id}/${ok ? 'approve' : 'reject'}`, { method: 'POST', body: { note: note.trim() || null } }),
-    onSuccess: (_, ok) => {
-      toast.success(ok ? 'Préstamo aprobado' : 'Préstamo rechazado', ok ? 'Se generó el cronograma' : undefined)
-      setRejecting(false); setNote('')
-      qc.invalidateQueries({ queryKey: ['ploans'] })
-    },
-  })
+  // Al aprobar o rechazar se ve la animación en lugar de la ficha; después del sello vuelve la ficha ya actualizada
+  const decide = (verb: 'approve' | 'reject') => api(`/ploans/${id}/${verb}`, { method: 'POST', body: { note: note.trim() || null } })
+  const decided = () => {
+    setRejecting(false); setNote('')
+    qc.invalidateQueries({ queryKey: ['ploans'] })
+  }
+  const approve = useStamped(() => decide('approve'), decided)
+  const reject = useStamped(() => decide('reject'), decided)
   const [deleting, setDeleting] = useState(false)
   const [reason, setReason] = useState('')
-  const del = useMutation({
-    mutationFn: () => api(`/ploans/${id}/delete`, { method: 'POST', body: { reason: reason.trim() } }),
-    onSuccess: () => {
-      toast.success('Solicitud enviada', 'Un administrador debe aprobar la eliminación en Registros eliminados')
-      setDeleting(false); setReason('')
-      qc.invalidateQueries({ queryKey: ['ploans'] })
-      qc.invalidateQueries({ queryKey: ['admin'] })
-    },
+  const del = useStamped(() => api(`/ploans/${id}/delete`, { method: 'POST', body: { reason: reason.trim() } }), () => {
+    setDeleting(false); setReason('')
+    qc.invalidateQueries({ queryKey: ['ploans'] })
+    qc.invalidateQueries({ queryKey: ['admin'] })
   })
   const pending = d?.record_status === 'Pendiente' && !d.deletion_pending && can([UI.prestamos], 'edit')
   // Solo préstamos sin cobros y sin otra solicitud en curso
@@ -218,8 +215,8 @@ export function PLoanView({ id, onClose }: { id: number; onClose: () => void }) 
   const footer = deleting ? (
     <>
       <Button variant="secondary" onClick={() => setDeleting(false)}>Volver</Button>
-      <Button variant="danger" onClick={() => del.mutate()} disabled={reason.trim().length < 3 || del.isPending}>
-        <Trash2 size={15} /> {del.isPending ? 'Enviando…' : 'Pedir eliminación'}
+      <Button variant="danger" onClick={del.run} disabled={reason.trim().length < 3}>
+        <Trash2 size={15} /> Pedir eliminación
       </Button>
     </>
   ) : (
@@ -235,20 +232,34 @@ export function PLoanView({ id, onClose }: { id: number; onClose: () => void }) 
         </span>
       )}
       {pending && !rejecting && <>
-        <Button variant="secondary" onClick={() => setRejecting(true)} disabled={decide.isPending}><X size={15} /> Rechazar</Button>
-        <Button onClick={() => decide.mutate(true)} disabled={decide.isPending}><Check size={15} /> {decide.isPending ? 'Aprobando…' : 'Aprobar'}</Button>
+        <Button variant="secondary" onClick={() => { approve.reset(); setRejecting(true) }}><X size={15} /> Rechazar</Button>
+        <Button onClick={approve.run}><Check size={15} /> Aprobar</Button>
       </>}
       {pending && rejecting && <>
-        <Button variant="secondary" onClick={() => setRejecting(false)}>Volver</Button>
-        <Button onClick={() => decide.mutate(false)} disabled={note.trim().length < 3 || decide.isPending}>Confirmar rechazo</Button>
+        <Button variant="secondary" onClick={() => { reject.reset(); setRejecting(false) }}>Volver</Button>
+        <Button onClick={reject.run} disabled={note.trim().length < 3}>Confirmar rechazo</Button>
       </>}
       <Button variant="secondary" onClick={onClose}>Cerrar</Button>
     </>
   )
+  if (d && (approve.showing || reject.showing)) {
+    const ok = approve.showing
+    return (
+      <RegisterProgress done={ok ? approve.done : reject.done} what={ok ? 'aprobación' : 'rechazar préstamo'} customer={d.customer_name ?? 'Cliente no vinculado'}
+        details={[money(d.granted_amount), `${d.installment_count} ${d.installment_count === 1 ? 'cuota' : 'cuotas'} de ${money(d.monthly_installment)}`]}
+        saving={ok ? 'Generando el cronograma de pagos' : 'Guardando el motivo del rechazo'}
+        opening={ok ? 'Cronograma generado · abriendo el préstamo…' : 'Volviendo al préstamo…'} />
+    )
+  }
+  if (d && del.showing) {
+    return <RegisterProgress done={del.done} what="solicitud" code={`Préstamo ${d.code ?? `#${d.id}`}`} customer={d.customer_name ?? 'Cliente no vinculado'}
+      details={['Eliminar préstamo', money(d.granted_amount)]}
+      saving="Avisando a los administradores" opening="Un administrador debe aprobarla; mientras tanto sigue igual" />
+  }
   return (
     <Modal wide open title={d ? `Préstamo ${d.code ?? `#${d.id}`}` : 'Préstamo'} onClose={onClose} footer={footer}>
       <ErrorBox error={q.error} />
-      <ErrorBox error={decide.error} />
+      <ErrorBox error={approve.error ?? reject.error} />
       <ErrorBox error={del.error} />
       {d?.deletion_pending && <div className="mb-3"><PendingDeletion p={d.deletion_pending} what="Eliminación del préstamo" /></div>}
       {deleting && (
@@ -289,7 +300,7 @@ export function PLoanView({ id, onClose }: { id: number; onClose: () => void }) 
           <section>
             <h3 className="mb-1.5 text-sm font-semibold">Cronograma</h3>
             <div className="overflow-x-auto rounded-md border border-slate-200">
-              <table className="w-full text-sm">
+              <table className="rtable w-full text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
                   <tr><th className={th}>Nº</th><th className={th}>Vence</th><th className={`${th} text-right`}>Capital</th><th className={`${th} text-right`}>Interés</th>
                     <th className={`${th} text-right`}>Adicional</th><th className={`${th} text-right`}>Pagado</th><th className={`${th} text-right`}>Saldo</th><th className={th}>Estado</th></tr>
@@ -297,7 +308,7 @@ export function PLoanView({ id, onClose }: { id: number; onClose: () => void }) 
                 <tbody>
                   {d.installments.map((i) => (
                     <tr key={i.id} className={`border-t border-slate-100 ${i.active ? '' : 'text-slate-400 line-through'}`}>
-                      <td className={th}>{i.num}</td><td className={`${th} whitespace-nowrap`}>{fmtDate(i.due_date)}</td>
+                      <td className={th}><span className="font-medium sm:hidden">Cuota </span>{i.num}</td><td className={`${th} whitespace-nowrap`}>{fmtDate(i.due_date)}</td>
                       <td className={`${th} text-right tabular-nums`}>{money(i.capital_amount)}</td><td className={`${th} text-right tabular-nums`}>{money(i.interest_amount)}</td>
                       <td className={`${th} text-right tabular-nums`}>{Number(i.additional_amount) ? money(i.additional_amount) : '—'}</td>
                       <td className={`${th} text-right tabular-nums`}>{money(i.paid_amount)}</td><td className={`${th} text-right font-medium tabular-nums`}>{money(i.amount_to_pay)}</td>
@@ -313,7 +324,7 @@ export function PLoanView({ id, onClose }: { id: number; onClose: () => void }) 
           {d.payments.length > 0 && (
             <section>
               <h3 className="mb-1.5 text-sm font-semibold">Pagos</h3>
-              <table className="w-full rounded-md border border-slate-200 text-sm">
+              <table className="rtable w-full rounded-md border border-slate-200 text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
                   <tr><th className={th}>Fecha</th><th className={th}>Recibo</th><th className={th}>Cuotas</th><th className={th}>Modo</th><th className={`${th} text-right`}>Monto</th><th className={th}>Estado</th></tr>
                 </thead>
@@ -333,7 +344,7 @@ export function PLoanView({ id, onClose }: { id: number; onClose: () => void }) 
           {d.restructurings.length > 0 && (
             <section>
               <h3 className="mb-1.5 text-sm font-semibold">Reestructuraciones</h3>
-              <table className="w-full rounded-md border border-slate-200 text-sm">
+              <table className="rtable w-full rounded-md border border-slate-200 text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
                   <tr><th className={th}>Fecha</th><th className={th}>Tipo</th><th className={th}>Cuotas</th><th className={`${th} text-right`}>Monto</th><th className={`${th} text-right`}>Nuevo monto</th><th className={th}>Por</th></tr>
                 </thead>

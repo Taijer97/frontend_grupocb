@@ -102,7 +102,7 @@ export default function SalesAnalytics() {
         subtitle={d ? `Del ${fmtDate(d.date_from)} al ${fmtDate(d.date_to)} · comparado con el ${fmtDate(d.prev_from)} al ${fmtDate(d.prev_to)}` : undefined} />
 
       {/* Filtros: una fila arriba de los gráficos */}
-      <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+      <div className="mb-3 grid grid-cols-2 gap-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
         <div className="flex gap-1.5 sm:col-span-2 lg:col-span-1">
           <Select value={preset} onChange={(e) => choosePreset(e.target.value)} aria-label="Periodo">
             {PRESETS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
@@ -124,7 +124,7 @@ export default function SalesAnalytics() {
           {employees.data?.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
         </Select>
         {(storeId || salesmanId || type) && (
-          <Button variant="ghost" onClick={() => { setStoreId(''); setSalesmanId(''); setType('') }}><X size={15} /> Quitar filtros</Button>
+          <Button variant="ghost" className="max-sm:col-span-2" onClick={() => { setStoreId(''); setSalesmanId(''); setType('') }}><X size={15} /> Quitar filtros</Button>
         )}
       </div>
       {preset === 'custom' && (
@@ -144,7 +144,7 @@ export default function SalesAnalytics() {
       )}
 
       <div className={`space-y-4 transition-opacity ${q.isFetching ? 'opacity-60' : ''}`}>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="stat-grid grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Kpi label="Total vendido" value={money(total)} now={total} prev={prevTotal} prevText={money(prevTotal)} loading={!d} />
           <Kpi label="Número de ventas" value={count.toLocaleString('es-PE')} now={count} prev={prevCount} prevText={prevCount.toLocaleString('es-PE')} loading={!d} />
           <Kpi label="Venta promedio" value={money(count ? total / count : 0)} now={count ? total / count : 0} prev={prevCount ? prevTotal / prevCount : 0}
@@ -156,7 +156,7 @@ export default function SalesAnalytics() {
           {d && <ColumnChart rows={d.by_period} />}
         </Card>
 
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <Card title="Ventas por sede" hint={storeName ? undefined : 'Toca una sede para ver solo sus ventas'}
             badge={storeName && <FilterTag label={storeName} onClear={() => setStoreId('')} />}
             table={d && <RankTable rows={d.by_store} what="Sede" />}>
@@ -184,7 +184,7 @@ function Kpi({ label, value, now, prev, prevText, loading }: { label: string; va
   return (
     <div className="rounded-xl border border-slate-200 bg-surface px-4 py-3 shadow-card">
       <div className="text-xs font-medium text-slate-500">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">{loading ? '—' : <CountUp text={value} />}</div>
+      <div className="mt-1 text-lg font-semibold sm:text-2xl tracking-tight text-slate-900 tabular-nums">{loading ? '—' : <CountUp text={value} />}</div>
       <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500">
         {!loading && diff !== null && (
           <span className={`inline-flex items-center gap-0.5 font-medium ${up ? 'text-brand-700' : down ? 'text-red-600' : 'text-slate-600'}`}>
@@ -217,11 +217,11 @@ function Card({ title, hint, badge, table, children }: { title: string; hint?: s
         {hint && <span className="hidden text-xs text-slate-400 2xl:inline">{hint}</span>}
         <div className="ml-auto flex rounded-lg bg-slate-100 p-0.5 text-xs" role="group" aria-label="Vista">
           <button type="button" aria-pressed={!asTable} onClick={() => setAsTable(false)}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 ${!asTable ? 'bg-surface font-medium text-slate-800 shadow-xs' : 'text-slate-500'}`}>
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 max-sm:py-2 ${!asTable ? 'bg-surface font-medium text-slate-800 shadow-xs' : 'text-slate-500'}`}>
             <BarChart3 size={13} /> Gráfico
           </button>
           <button type="button" aria-pressed={asTable} onClick={() => setAsTable(true)}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 ${asTable ? 'bg-surface font-medium text-slate-800 shadow-xs' : 'text-slate-500'}`}>
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 max-sm:py-2 ${asTable ? 'bg-surface font-medium text-slate-800 shadow-xs' : 'text-slate-500'}`}>
             <Table2 size={13} /> Tabla
           </button>
         </div>
@@ -284,7 +284,7 @@ function BarList({ rows, limit, empty, selected, onPick }: {
                   })
                 }}
                 aria-label={`${r.name}: ${money(v)}, ${r.count} ventas`}
-                className={`grid w-full grid-cols-[minmax(7rem,44%)_1fr] items-center gap-3 rounded-md px-1.5 py-1 text-left text-[13px] hover:bg-slate-50 disabled:cursor-default ${dim ? 'opacity-45' : ''}`}>
+                className={`grid w-full grid-cols-[minmax(7rem,44%)_1fr] items-center gap-3 rounded-md px-1.5 py-1 text-left text-[13px] max-sm:py-2 hover:bg-slate-50 disabled:cursor-default ${dim ? 'opacity-45' : ''}`}>
                 <span className={`truncate ${active ? 'font-semibold text-slate-900' : 'text-slate-700'}`} title={r.name}>{r.name}</span>
                 <span className="flex items-center gap-2">
                   <span className={`h-3.5 rounded-r-[4px] ${r.other ? 'bg-slate-300' : 'bg-chart-1'}`} style={{ width: `${Math.max(0.5, (v / max) * 78)}%` }} />

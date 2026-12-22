@@ -65,7 +65,7 @@ export default function AdminOccasions() {
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
-        <table className="w-full min-w-[1180px] text-sm">
+        <table className="rtable w-full text-sm sm:min-w-[1180px]">
           <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold text-slate-500 uppercase">
             <tr><th className="px-3 py-2.5">Fecha</th><th className="px-3 py-2.5">Adorno</th><th className="px-3 py-2.5">Días</th><th className="px-3 py-2.5">Cuándo</th><th className="px-3 py-2.5">Mensaje en el Inicio</th><th className="w-24 px-3 py-2.5" /></tr>
           </thead>
@@ -75,42 +75,42 @@ export default function AdminOccasions() {
               const dates = q.data?.dates[o.key]
               return (
                 <tr key={o.key} className={o.mode === 'off' || !cfg.enabled ? 'opacity-60' : ''}>
-                  <td className="px-3 py-2"><Input value={o.name} maxLength={40} disabled={!editable} aria-label="Nombre" className="h-8 w-44" onChange={(e) => set(i, { name: e.target.value })} /></td>
-                  <td className="px-3 py-2">
-                    <Select value={o.theme} disabled={!editable} aria-label="Adorno" title={THEMES.find((t) => t.value === o.theme)?.hint} className="h-8 w-44" onChange={(e) => set(i, { theme: e.target.value as Occasion['theme'] })}>
+                  <td className="px-3 py-2"><Input value={o.name} maxLength={40} disabled={!editable} aria-label="Nombre" className="w-44 font-medium sm:!h-8" onChange={(e) => set(i, { name: e.target.value })} /></td>
+                  <td className="rt-wide px-3 py-2">
+                    <Select value={o.theme} disabled={!editable} aria-label="Adorno" title={THEMES.find((t) => t.value === o.theme)?.hint} className="sm:!h-8 sm:w-44" onChange={(e) => set(i, { theme: e.target.value as Occasion['theme'] })}>
                       {THEMES.map((t) => <option key={t.value} value={t.value}>{t.emoji} {t.label}</option>)}
                     </Select>
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap">
+                  <td className="rt-wide px-3 py-2 whitespace-nowrap">
                     {movable ? (
                       <span className="text-slate-600" title="Se calcula cada año">
                         {o.key === 'dia_madre' ? '2.º domingo de mayo' : '3.er domingo de junio'}
                         {dates && <span className="block text-xs text-slate-400">este año: {fmt(dates[0])} – {fmt(dates[1])}</span>}
                       </span>
                     ) : (
-                      <span className="flex items-center gap-1">
+                      <span className="flex flex-wrap items-center gap-1">
                         <DayPicker value={o.start ?? '01-01'} disabled={!editable} onChange={(v) => set(i, { start: v })} />
                         <span className="text-slate-400">al</span>
                         <DayPicker value={o.end ?? o.start ?? '01-01'} disabled={!editable} onChange={(v) => set(i, { end: v })} />
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-2">
-                    <div className="inline-flex rounded-lg border border-slate-200 p-0.5">
+                  <td className="rt-wide px-3 py-2">
+                    <div className="inline-flex rounded-lg border border-slate-200 p-0.5 max-sm:flex">
                       {MODES.map((m) => (
                         <button key={m.value} type="button" title={m.hint} disabled={!editable} onClick={() => set(i, { mode: m.value })}
-                          className={`rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap ${o.mode === m.value ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{m.label}</button>
+                          className={`rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap max-sm:flex-1 max-sm:py-2 max-sm:text-sm ${o.mode === m.value ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{m.label}</button>
                       ))}
                     </div>
                   </td>
-                  <td className="px-3 py-2"><Input value={o.message} maxLength={120} disabled={!editable} placeholder="Opcional" aria-label="Mensaje" className="h-8 min-w-64" onChange={(e) => set(i, { message: e.target.value })} /></td>
+                  <td className="rt-wide px-3 py-2"><Input value={o.message} maxLength={120} disabled={!editable} placeholder="Opcional" aria-label="Mensaje" className="sm:!h-8 sm:min-w-64" onChange={(e) => set(i, { message: e.target.value })} /></td>
                   <td className="px-3 py-2">
                     <div className="flex justify-end gap-1">
                       <button type="button" onClick={() => preview(o)} title="Ver cómo queda (solo tú, hasta que salgas de la vista previa)"
-                        className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-brand-700"><Eye size={16} /></button>
+                        className="grid size-8 max-sm:size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-brand-700"><Eye size={16} /></button>
                       {o.custom && editable && (
                         <button type="button" onClick={() => setCfg({ ...cfg, items: cfg.items.filter((_, j) => j !== i) })} title="Quitar esta fecha"
-                          className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 size={16} /></button>
+                          className="grid size-8 max-sm:size-9 place-items-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 size={16} /></button>
                       )}
                     </div>
                   </td>
@@ -120,7 +120,7 @@ export default function AdminOccasions() {
           </tbody>
         </table>
       </div>
-      {editable && <Button variant="secondary" className="mt-3" onClick={add}><Plus size={15} /> Agregar fecha (aniversario, campaña…)</Button>}
+      {editable && <Button variant="secondary" className="mt-3" onClick={add}><Plus size={15} /> Agregar fecha <span className="max-sm:hidden">(aniversario, campaña…)</span></Button>}
       <p className="mt-3 text-xs text-slate-500">Si dos fechas coinciden (por ejemplo, Navidad y Año Nuevo), se muestra la de menos días. Las fechas de fábrica no se borran: se pueden apagar.</p>
     </>
   )
@@ -132,10 +132,10 @@ function DayPicker({ value, onChange, disabled }: { value: string; onChange: (v:
   const pad = (n: number) => String(n).padStart(2, '0')
   return (
     <span className="inline-flex gap-1">
-      <Select value={d} disabled={disabled} aria-label="Día" className="h-8 w-[3.6rem] !px-1.5" onChange={(e) => onChange(`${pad(m)}-${pad(Number(e.target.value))}`)}>
+      <Select value={d} disabled={disabled} aria-label="Día" className="!w-[3.6rem] !px-1.5 max-sm:!w-[3.7rem] sm:!h-8" onChange={(e) => onChange(`${pad(m)}-${pad(Number(e.target.value))}`)}>
         {Array.from({ length: days }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
       </Select>
-      <Select value={m} disabled={disabled} aria-label="Mes" className="h-8 w-[4.2rem] !px-1.5" onChange={(e) => { const nm = Number(e.target.value); onChange(`${pad(nm)}-${pad(Math.min(d, new Date(2024, nm, 0).getDate()))}`) }}>
+      <Select value={m} disabled={disabled} aria-label="Mes" className="!w-[4.2rem] !px-1.5 max-sm:!w-[4.4rem] sm:!h-8" onChange={(e) => { const nm = Number(e.target.value); onChange(`${pad(nm)}-${pad(Math.min(d, new Date(2024, nm, 0).getDate()))}`) }}>
         {MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}
       </Select>
     </span>

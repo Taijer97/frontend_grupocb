@@ -3,7 +3,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { describe, type FilterSpec, type FilterValues } from '../lib/columnFilters'
-import { PAGE_SIZES, type ColRef, type GridPrefs } from '../lib/grid'
+import { PAGE_SIZES, sortState, type ColRef, type GridPrefs } from '../lib/grid'
 import { Button, Input, Select } from './ui'
 
 /*
@@ -46,17 +46,40 @@ export function GridFooter({ page, take, total, onPage, onTake }: {
         <span className="hidden whitespace-nowrap sm:inline">Registros por página</span>
       </label>
       <div className="flex items-center gap-1">
-        <Button variant="ghost" className="px-2" disabled={page <= 1} onClick={() => onPage(1)} aria-label="Primera página"><ChevronsLeft size={16} /></Button>
+        <Button variant="ghost" className="px-2 max-sm:hidden" disabled={page <= 1} onClick={() => onPage(1)} aria-label="Primera página"><ChevronsLeft size={16} /></Button>
         <Button variant="ghost" className="px-2" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Anterior"><ChevronLeft size={16} /></Button>
         <span className="flex items-center gap-1.5 px-1 whitespace-nowrap">
-          Página
+          <span className="max-sm:hidden">Página</span>
           <PageInput key={page} page={page} pages={pages} onPage={onPage} />
           de {pages.toLocaleString('es-PE')}
         </span>
         <Button variant="ghost" className="px-2" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Siguiente"><ChevronRight size={16} /></Button>
-        <Button variant="ghost" className="px-2" disabled={page >= pages} onClick={() => onPage(pages)} aria-label="Última página"><ChevronsRight size={16} /></Button>
+        <Button variant="ghost" className="px-2 max-sm:hidden" disabled={page >= pages} onClick={() => onPage(pages)} aria-label="Última página"><ChevronsRight size={16} /></Button>
       </div>
       <span className="tabular-nums">Mostrando {from.toLocaleString('es-PE')} - {to.toLocaleString('es-PE')} de {total.toLocaleString('es-PE')}</span>
+    </div>
+  )
+}
+
+/** Orden de la tabla en el celular: allí las filas son tarjetas y no hay encabezado que tocar. */
+export function MobileSort({ columns, sort, onSort }: {
+  columns: { key: string; label: string; sort?: string }[]; sort: string; onSort: (sort: string) => void
+}) {
+  const key = sort.replace(/^-/, '')
+  const desc = sortState(sort, key) === 'descending'
+  return (
+    <div className="border-b border-slate-200 pb-3 sm:hidden">
+      <div className="mb-1 text-xs font-medium text-slate-700">Ordenar por</div>
+      <div className="flex gap-2">
+        <Select value={key} aria-label="Ordenar por" onChange={(e) => onSort(desc ? `-${e.target.value}` : e.target.value)}>
+          {!key && <option value="">Lo más reciente</option>}
+          {columns.filter((c) => c.sort).map((c) => <option key={c.key} value={c.sort}>{c.label}</option>)}
+        </Select>
+        <Button type="button" variant="secondary" disabled={!key} onClick={() => onSort(desc ? key : `-${key}`)}
+          aria-label={desc ? 'Orden descendente: cambiar a ascendente' : 'Orden ascendente: cambiar a descendente'}>
+          {desc ? <><ChevronDown size={15} /> Desc.</> : <><ChevronUp size={15} /> Asc.</>}
+        </Button>
+      </div>
     </div>
   )
 }
@@ -72,7 +95,7 @@ export function FilterChips({ columns, specs, values, onClear }: {
         <span key={c.key} className="inline-flex items-center gap-1 rounded-full bg-brand-50 py-0.5 pr-1 pl-2.5 text-xs text-brand-700 ring-1 ring-brand-600/20 ring-inset">
           <b className="font-semibold">{c.label}:</b> {describe(specs[c.key], values)}
           <button type="button" onClick={() => onClear(c.key)} aria-label={`Quitar filtro de ${c.label}`}
-            className="rounded-full p-0.5 hover:bg-brand-600/15"><X size={12} /></button>
+            className="rounded-full p-0.5 hover:bg-brand-600/15 max-sm:p-2"><X size={12} /></button>
         </span>
       ))}
     </div>

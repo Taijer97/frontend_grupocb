@@ -95,26 +95,30 @@ export default function CommissionSlip() {
               <Field label="Monto comisionable" value={sol(s.total_commissionable)} />
             </section>
 
-            <p className="mt-3 text-[10.5px] text-slate-400 sm:hidden print:hidden">Desliza la tabla hacia los lados para ver todas las columnas →</p>
             <div className="mt-1 -mx-3 overflow-x-auto px-3 sm:mx-0 sm:mt-4 sm:px-0 print:mx-0 print:mt-4 print:overflow-visible print:px-0">
-            <table className="w-full min-w-[40rem] border-collapse text-[10.5px] sm:min-w-0 print:min-w-0">
+            {/* en celular se ven fecha, cliente (con contrato y convenio), base, % y comisión; la hoja impresa lleva todo */}
+            <table className="w-full border-collapse text-[10.5px]">
               <thead>
                 <tr className="hidden print:table-row"><th colSpan={10} className="h-[10mm] p-0" /></tr>
                 <tr className="bg-slate-100 text-left text-[9.5px] uppercase">
-                  {['Nº', 'Fecha', 'Contrato', 'Cliente', 'Convenio'].map((h) => <th key={h} className="border border-slate-300 px-1.5 py-1">{h}</th>)}
-                  {['Monto', 'Refinanc.', 'Comisionable', '%', 'Comisión'].map((h) => <th key={h} className="border border-slate-300 px-1.5 py-1 text-right">{h}</th>)}
+                  {['Nº', 'Fecha', 'Contrato', 'Cliente', 'Convenio'].map((h) => <th key={h} className={`border border-slate-300 px-1.5 py-1 ${['Nº', 'Contrato', 'Convenio'].includes(h) ? 'not-print:max-sm:hidden' : ''}`}>{h}</th>)}
+                  {['Monto', 'Refinanc.', 'Comisionable', '%', 'Comisión'].map((h) => <th key={h} className={`border border-slate-300 px-1.5 py-1 text-right ${['Monto', 'Refinanc.'].includes(h) ? 'not-print:max-sm:hidden' : ''}`}>{h}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {s.items.map((i) => (
                   <tr key={i.credit_id}>
-                    <td className="border border-slate-300 px-1.5 py-0.5 text-center">{i.no}</td>
+                    <td className="border border-slate-300 px-1.5 py-0.5 text-center not-print:max-sm:hidden">{i.no}</td>
                     <td className="border border-slate-300 px-1.5 py-0.5 whitespace-nowrap">{d(i.transaction_date)}</td>
-                    <td className="border border-slate-300 px-1.5 py-0.5 whitespace-nowrap">{i.contract}</td>
-                    <td className="border border-slate-300 px-1.5 py-0.5">{i.customer_name}</td>
-                    <td className="border border-slate-300 px-1.5 py-0.5">{i.agreement ?? '—'}</td>
-                    <td className="border border-slate-300 px-1.5 py-0.5 text-right whitespace-nowrap tabular-nums">{sol(i.transaction_amount)}</td>
-                    <td className="border border-slate-300 px-1.5 py-0.5 text-right whitespace-nowrap tabular-nums">{Number(i.non_commissionable) ? sol(i.non_commissionable) : '—'}</td>
+                    <td className="border border-slate-300 px-1.5 py-0.5 whitespace-nowrap not-print:max-sm:hidden">{i.contract}</td>
+                    <td className="border border-slate-300 px-1.5 py-0.5">{i.customer_name}
+                      <span className="block text-[9.5px] text-slate-500 sm:hidden print:hidden">
+                        <span className="whitespace-nowrap">{i.contract}</span>{i.agreement ? ` · ${i.agreement}` : ''}{Number(i.non_commissionable) ? ` · refinanc. ${sol(i.non_commissionable)}` : ''}
+                      </span>
+                    </td>
+                    <td className="border border-slate-300 px-1.5 py-0.5 not-print:max-sm:hidden">{i.agreement ?? '—'}</td>
+                    <td className="border border-slate-300 px-1.5 py-0.5 text-right whitespace-nowrap tabular-nums not-print:max-sm:hidden">{sol(i.transaction_amount)}</td>
+                    <td className="border border-slate-300 px-1.5 py-0.5 text-right whitespace-nowrap tabular-nums not-print:max-sm:hidden">{Number(i.non_commissionable) ? sol(i.non_commissionable) : '—'}</td>
                     <td className="border border-slate-300 px-1.5 py-0.5 text-right whitespace-nowrap tabular-nums">{sol(i.commissionable)}</td>
                     <td className="border border-slate-300 px-1.5 py-0.5 text-right tabular-nums">{pct(i.rate)}</td>
                     <td className="border border-slate-300 px-1.5 py-0.5 text-right font-semibold whitespace-nowrap tabular-nums">{sol(i.commission)}</td>
@@ -122,9 +126,10 @@ export default function CommissionSlip() {
                 ))}
                 {s.items.length === 0 && <tr><td colSpan={10} className="border border-slate-300 px-2 py-4 text-center text-slate-500">Sin créditos en el periodo.</td></tr>}
                 <tr className="bg-slate-100 font-bold">
-                  <td colSpan={5} className="border border-slate-300 px-1.5 py-1 text-right">TOTALES</td>
-                  <td className="border border-slate-300 px-1.5 py-1 text-right whitespace-nowrap tabular-nums">{sol(s.total_amount)}</td>
-                  <td className="border border-slate-300 px-1.5 py-1 text-right whitespace-nowrap tabular-nums">{sol(s.total_non_commissionable)}</td>
+                  <td colSpan={5} className="border border-slate-300 px-1.5 py-1 text-right not-print:max-sm:hidden">TOTALES</td>
+                  <td colSpan={2} className="border border-slate-300 px-1.5 py-1 text-right sm:hidden print:hidden">TOTALES</td>
+                  <td className="border border-slate-300 px-1.5 py-1 text-right whitespace-nowrap tabular-nums not-print:max-sm:hidden">{sol(s.total_amount)}</td>
+                  <td className="border border-slate-300 px-1.5 py-1 text-right whitespace-nowrap tabular-nums not-print:max-sm:hidden">{sol(s.total_non_commissionable)}</td>
                   <td className="border border-slate-300 px-1.5 py-1 text-right whitespace-nowrap tabular-nums">{sol(s.total_commissionable)}</td>
                   <td className="border border-slate-300" />
                   <td className="border border-slate-300 px-1.5 py-1 text-right whitespace-nowrap tabular-nums">{sol(s.total_commission)}</td>

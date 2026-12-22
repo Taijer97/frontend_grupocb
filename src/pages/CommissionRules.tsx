@@ -58,7 +58,7 @@ export default function CommissionRules() {
           </tbody>
         </table>
         {editable && (
-          <div className="flex gap-2 border-t border-slate-200 p-3">
+          <div className="flex flex-wrap gap-2 border-t border-slate-200 p-3">
             <Button variant="secondary" onClick={() => add(true)}><Plus size={15} /> Regla general</Button>
             <Button variant="secondary" onClick={() => add(false)}><Plus size={15} /> Regla por convenio</Button>
           </div>

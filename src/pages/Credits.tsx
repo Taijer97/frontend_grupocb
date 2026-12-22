@@ -3,7 +3,7 @@ import { CheckCircle2, Circle, Eye, FileSpreadsheet, Filter, FilterX, Plus, Prin
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { FilterEditor, HeaderFilter } from '../components/ColumnFilter'
-import { ColumnsMenu, FilterChips, GridFooter, MoreMenu, SortIcon } from '../components/DataGrid'
+import { ColumnsMenu, FilterChips, GridFooter, MobileSort, MoreMenu, SortIcon } from '../components/DataGrid'
 import { defaultPrefs, isPhone, loadPrefs, sortState, type GridPrefs } from '../lib/grid'
 import { isActive, specParams, type FilterSpec, type FilterValues } from '../lib/columnFilters'
 import CreditDetail, { CreditStatusBadge } from '../components/CreditDetail'
@@ -188,7 +188,7 @@ export default function Credits() {
       <PageHeader title="Créditos"
         actions={<Link to="/creditos/contrato"><Button><Plus size={16} /> Registrar contrato</Button></Link>} />
 
-      <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex gap-2 lg:col-span-2">
           <Button variant="secondary" className="shrink-0 px-2.5" onClick={() => list.refetch()} aria-label="Actualizar" title="Actualizar">
             <RefreshCw size={16} className={list.isFetching ? 'animate-spin' : ''} />
@@ -272,12 +272,13 @@ export default function Credits() {
         <GridFooter page={page} take={prefs.take} total={total} onPage={setPage}
           onTake={(n) => { setPrefs((p) => ({ ...p, take: n })); setPage(1) }} />
       </div>
-      <Modal open={filtersOpen} title="Filtros" onClose={() => setFiltersOpen(false)}
+      <Modal open={filtersOpen} title="Filtros y orden" onClose={() => setFiltersOpen(false)}
         footer={<>
           <Button variant="secondary" onClick={() => { setColFilters({}); setPage(1) }}>Quitar todos</Button>
           <Button onClick={() => setFiltersOpen(false)}>Ver {total.toLocaleString('es-PE')} crédito{total === 1 ? '' : 's'}</Button>
         </>}>
         <div className="space-y-3">
+          <MobileSort columns={COLUMNS} sort={prefs.sort} onSort={(sort) => { setPrefs((p) => ({ ...p, sort })); setPage(1) }} />
           {COLUMNS.filter((c) => specs[c.key]).map((c) => (
             <div key={c.key}>
               <div className="mb-1 text-xs font-medium text-slate-700">{c.label}</div>

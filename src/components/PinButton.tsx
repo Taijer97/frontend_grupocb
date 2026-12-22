@@ -9,9 +9,9 @@ export default function PinButton({ path, always = false, className = '' }: { pa
   return (
     <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggle(path) }}
       disabled={!on && full} title={label} aria-label={label} aria-pressed={on}
-      className={`grid size-6 shrink-0 place-items-center rounded-md transition disabled:opacity-40 ${on
+      className={`grid size-6 shrink-0 max-md:size-9 place-items-center rounded-md transition disabled:opacity-40 ${on
         ? 'text-brand-600 hover:bg-brand-50'
-        : `text-slate-400 hover:bg-slate-100 hover:text-slate-700 ${always ? '' : 'opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100'}`} ${className}`}>
+        : `text-slate-400 hover:bg-slate-100 hover:text-slate-700 ${always ? '' : 'opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 max-md:opacity-100 [@media(hover:none)]:opacity-100'}`} ${className}`}>
       <Pin size={13} className={on ? 'fill-current' : ''} />
     </button>
   )

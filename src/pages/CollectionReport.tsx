@@ -42,7 +42,7 @@ export default function CollectionReport() {
       <CollectionFilters value={filters} onChange={setFilters} />
       <ErrorBox error={list.error} />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-4 stat-grid grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Socios" value={list.data?.summary.customers.toLocaleString('es-PE')} />
         <Stat label="Cuotas del mes" value={list.data?.summary.count.toLocaleString('es-PE')} />
         <Stat label={`Por cobrar · ${period}`} value={list.data && money(list.data.summary.pending)} strong />
@@ -93,7 +93,7 @@ function Stat({ label, value, strong, warn }: { label: string; value: string | u
   return (
     <div className="rounded-xl border border-slate-200 bg-surface px-4 py-3 shadow-card">
       <div className="text-xs text-slate-500">{label}</div>
-      <div className={`mt-0.5 text-xl font-semibold tabular-nums ${strong ? 'text-brand-700' : warn ? 'text-amber-700' : 'text-slate-900'}`}>
+      <div className={`mt-0.5 text-lg font-semibold sm:text-xl tabular-nums ${strong ? 'text-brand-700' : warn ? 'text-amber-700' : 'text-slate-900'}`}>
         {value !== undefined ? <CountUp text={value} /> : <span className="inline-block h-6 w-20 animate-pulse rounded bg-slate-200 align-middle" />}
       </div>
     </div>

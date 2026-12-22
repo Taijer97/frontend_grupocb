@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, RefreshCw, X } from 'lucide-react'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ProductPicker from '../components/ProductPicker'
+import RegisterProgress from '../components/RegisterProgress'
 import { CustomerPicker, LineRow, cents, fromCents, linePayload, newLine, type SaleLine as Line } from '../components/SaleLines'
 import { Button, ErrorBox, Field, Input, PageHeader, Select } from '../components/ui'
 import { api } from '../lib/api'
@@ -10,7 +11,7 @@ import { useAuth } from '../lib/auth'
 import { useAgreements, useEmployees, useLocations, usePaymentMethods, useStores } from '../lib/catalog'
 import { fmtDate, money } from '../lib/format'
 import type { ApiList, ApiResponse, Credit, Customer, Refinanceable } from '../lib/types'
-import { toast } from '../lib/toast'
+import { useAfterStamp, withMinTime } from '../lib/registerProgress'
 import FormFooter from '../components/FormFooter'
 
 interface Row { date: string; amount: string }
@@ -142,8 +143,11 @@ export default function NewContract() {
   const update = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
   const editRow = (i: number, patch: Partial<Row>) => setEdited(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)))
 
+  // La animación espera a la respuesta; al confirmar se ve el sello un momento y recién se abre el crédito
+  const afterStamp = useAfterStamp()
+  const top = useRef<HTMLFormElement>(null)
   const save = useMutation({
-    mutationFn: () => api<ApiResponse<Credit>>('/contracts', {
+    mutationFn: () => withMinTime(api<ApiResponse<Credit>>('/contracts', {
       method: 'POST',
       body: {
         store_id: Number(storeId), voucher_series: Number(series), voucher_num: Number(num),
@@ -153,11 +157,11 @@ export default function NewContract() {
         lines: lines.map(linePayload),
         installments: rows.map((r) => ({ date: r.date, amount: fromCents(cents(r.amount)) })),
       },
-    }),
+    })),
+    onError: () => top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), // el motivo sale arriba
     onSuccess: (r) => {
       for (const k of ['credits', 'sales', 'stock', 'units', 'refinanceable']) qc.invalidateQueries({ queryKey: [k] })
-      toast.success(`Contrato ${r.data.contract} registrado`, r.data.cus_name)
-      navigate(`/creditos?ver=${r.data.id}`)
+      afterStamp(() => navigate(`/creditos?ver=${r.data.id}`))
     },
   })
 
@@ -177,13 +181,13 @@ export default function NewContract() {
   ].filter(Boolean) as string[]
 
   return (
-    <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
+    <form ref={top} onSubmit={(e: FormEvent) => { e.preventDefault(); if (!save.isPending && !save.isSuccess) save.mutate() }}>
       <PageHeader title="Registrar contrato"
         actions={<Link to="/creditos"><Button variant="secondary" type="button"><ArrowLeft size={16} /> Volver</Button></Link>} />
       <ErrorBox error={save.error} />
 
       <Section title="Contrato">
-        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Field label="Tienda *" className="lg:col-span-3">
             <Select required value={storeId} onChange={(e) => changeStore(e.target.value)}>
               <option value="">— Elegir —</option>
@@ -213,7 +217,7 @@ export default function NewContract() {
 
       <Section title="Socio">
         {customer ? (
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <div className="sm:col-span-3 lg:col-span-4">
               <div className="flex items-start gap-2">
                 <div>
@@ -317,7 +321,7 @@ export default function NewContract() {
       </section>
 
       <Section title="Cronograma de pagos">
-        <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[18rem_1fr]">
           <div className="space-y-3">
             <dl className="space-y-1 text-sm">
               <Total label="Productos" value={linesCents} />
@@ -397,6 +401,11 @@ export default function NewContract() {
           ['Cuotas', rows.length ? `${rows.length} · 1.ª ${fmtDate(rows[0].date)} de ${money(rows[0].amount)}` : '—'],
         ]}
         summary={amountCents > 0 && <>Monto <b className="ml-1 text-base tabular-nums">{money(fromCents(amountCents))}</b></>} />
+      {(save.isPending || save.isSuccess) && (
+        <RegisterProgress done={save.isSuccess} what="contrato" code={`${pad(series, 3)}-${pad(num, 6)}`} customer={customer?.name ?? ''}
+          details={[money(fromCents(amountCents)), `${rows.length} ${rows.length === 1 ? 'cuota' : 'cuotas'}`]}
+          saving="Guardando productos, stock y cronograma" opening="Abriendo el crédito…" />
+      )}
     </form>
   )
 }

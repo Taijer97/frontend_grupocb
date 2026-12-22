@@ -98,7 +98,7 @@ function StoreForm({ item, onClose }: { item: StoreAdmin | null; onClose: () => 
     <Modal wide open title={item ? 'Editar tienda' : 'Nueva tienda'} onClose={onClose}
       footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button>
         <Button type="submit" form="store-form" disabled={save.isPending}>Guardar</Button></>}>
-      <form id="store-form" className="grid gap-3 sm:grid-cols-2" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
+      <form id="store-form" className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
         <div className="sm:col-span-2"><ErrorBox error={save.error} /></div>
         <Field label="Nombre *" className="sm:col-span-2">
           <Input value={form.name} onChange={(e) => set('name', e.target.value.toUpperCase())} required minLength={2} maxLength={128} autoFocus />

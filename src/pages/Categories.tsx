@@ -63,7 +63,7 @@ function TreeRow({ node, depth, onEdit, onAddChild, onDelete }: {
   const hasChildren = node.children.length > 0
   return (
     <>
-      <div className="group flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-slate-50" style={{ paddingLeft: 12 + depth * 22 }}>
+      <div className="group flex items-center gap-2 px-3 py-1.5 text-sm [--indent:22px] hover:bg-slate-50 max-sm:gap-1 max-sm:py-0.5 max-sm:pr-1 max-sm:[--indent:12px]" style={{ paddingLeft: `calc(0.75rem + ${depth} * var(--indent))` }}>
         <button
           className={`rounded p-0.5 text-slate-400 ${hasChildren ? 'hover:bg-slate-200' : 'invisible'}`}
           onClick={() => setOpen((o) => !o)}
@@ -71,13 +71,15 @@ function TreeRow({ node, depth, onEdit, onAddChild, onDelete }: {
         >
           <ChevronRight size={14} className={`transition-transform ${open ? 'rotate-90' : ''}`} />
         </button>
-        <span className={`font-medium ${node.active ? '' : 'text-slate-400 line-through'}`}>{node.name}</span>
-        <span className="text-xs text-slate-400">{node.product_count} prod.</span>
-        {!node.active && <Badge ok={false}>Inactiva</Badge>}
-        <div className="ml-auto flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-          <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => onAddChild(node)} title="Agregar subcategoría"><FolderPlus size={15} /></button>
-          <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => onEdit(node)} title="Editar"><Pencil size={15} /></button>
-          <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => onDelete(node)} title="Eliminar"><Trash2 size={15} /></button>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+          <span className={`min-w-0 font-medium break-words ${node.active ? '' : 'text-slate-400 line-through'}`}>{node.name}</span>
+          <span className="text-xs whitespace-nowrap text-slate-400">{node.product_count} prod.</span>
+          {!node.active && <Badge ok={false}>Inactiva</Badge>}
+        </span>
+        <div className="ml-auto flex shrink-0 gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 max-sm:gap-0 max-sm:opacity-100 [@media(hover:none)]:opacity-100">
+          <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => onAddChild(node)} title="Agregar subcategoría" aria-label="Agregar subcategoría"><FolderPlus size={15} /></button>
+          <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => onEdit(node)} title="Editar" aria-label="Editar"><Pencil size={15} /></button>
+          <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => onDelete(node)} title="Eliminar" aria-label="Eliminar"><Trash2 size={15} /></button>
         </div>
       </div>
       {open && node.children.map((c) => (

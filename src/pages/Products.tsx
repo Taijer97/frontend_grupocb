@@ -186,7 +186,7 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
         </>
       }
     >
-      <form id="product-form" onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">
+      <form id="product-form" onSubmit={onSubmit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="sm:col-span-2"><ErrorBox error={save.error} /></div>
         <Field label="Código *" error={fieldError('code')}>
           <Input value={form.code} onChange={(e) => set('code', e.target.value)} required maxLength={32} />

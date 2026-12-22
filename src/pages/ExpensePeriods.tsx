@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, FileText, MessageSquareWarning, Send } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import RegisterProgress from '../components/RegisterProgress'
 import { Button, EmptyRow, ErrorBox, Field, Input, Modal, PageHeader, Select, SkeletonRows } from '../components/ui'
 import { api } from '../lib/api'
 import { useStores } from '../lib/catalog'
@@ -11,8 +12,7 @@ import {
 } from '../lib/expenses'
 import { fmtDate, fmtDateTime, money } from '../lib/format'
 import { UI, useCan } from '../lib/permissions'
-import { toast } from '../lib/toast'
-import type { ApiResponse } from '../lib/types'
+import { useStamped } from '../lib/registerProgress'
 
 /*
  * Gastos › Rendiciones: a fin de mes cada sede envía sus gastos al gerente (quien tiene acceso a Administración).
@@ -117,9 +117,9 @@ export default function ExpensePeriods() {
                     <div className="text-[11px] text-slate-500">{r.count} {r.count === 1 ? 'gasto' : 'gastos'}</div>
                   </td>
                   <td className="px-3 py-2"><span className={`inline-block rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ${PERIOD_STATUS[r.status].cls}`}>{PERIOD_STATUS[r.status].label}</span></td>
-                  <td className="px-3 py-2 text-xs text-slate-600 dark:text-slate-400">
+                  <td className="px-3 py-2 text-xs text-slate-600">
                     {r.status === 'CERRADA' && <>
-                      Reembolsado <b className="text-slate-800 dark:text-slate-200">{money(r.reimbursed_amount)}</b> el {fmtDate(r.reimbursed_date ?? '')}
+                      Reembolsado <b className="text-slate-800">{money(r.reimbursed_amount)}</b> el {fmtDate(r.reimbursed_date ?? '')}
                       {' '}({PAY_METHODS.find(([v]) => v === r.reimbursed_method)?.[1] ?? r.reimbursed_method}{r.reimbursed_ref ? ` · ${r.reimbursed_ref}` : ''})
                       <div>por {r.closed_by}</div>
                     </>}
@@ -155,30 +155,37 @@ export default function ExpensePeriods() {
   )
 }
 
-const textArea = 'min-h-20 w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm dark:border-slate-600'
+const textArea = 'min-h-20 w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm'
 
 function Head({ p }: { p: ExpensePeriod }) {
   return <p className="mb-3 text-sm"><b className="capitalize">{monthName(p.year, p.month)}</b> · {p.store_name} · {p.count} {p.count === 1 ? 'gasto' : 'gastos'}</p>
 }
 
+function Progress({ p, amount, ...props }: { p: ExpensePeriod; amount: string | null } & Pick<ComponentProps<typeof RegisterProgress>, 'done' | 'what' | 'saving' | 'opening'>) {
+  const month = monthName(p.year, p.month)
+  return <RegisterProgress {...props} customer={month[0].toUpperCase() + month.slice(1)}
+    details={[p.store_name, `${p.count} ${p.count === 1 ? 'gasto' : 'gastos'}`, money(amount)]} />
+}
+
 function SendDialog({ period: p, onClose, onDone }: { period: ExpensePeriod; onClose: () => void; onDone: () => void }) {
   const [note, setNote] = useState('')
   const isCurrent = `${p.year}-${String(p.month).padStart(2, '0')}` === monthRange().to.slice(0, 7)
-  const send = useMutation({
-    mutationFn: () => api<ApiResponse<ExpensePeriod>>('/expense-periods/send', { method: 'POST', body: { store_id: p.store_id, year: p.year, month: p.month, note: note.trim() || null } }),
-    onSuccess: () => { onDone(); toast.success('Rendición enviada al gerente', `${monthName(p.year, p.month)} · ${money(p.amount)}`); onClose() },
-  })
+  const send = useStamped(() => api('/expense-periods/send', { method: 'POST', body: { store_id: p.store_id, year: p.year, month: p.month, note: note.trim() || null } }), onDone, onClose)
+  if (send.showing) {
+    return <Progress p={p} amount={p.amount} done={send.done} what="rendición"
+      saving="Avisando al gerente y bloqueando los gastos del mes" opening="Volviendo a Rendiciones…" />
+  }
   return (
     <Modal open title={p.status === 'OBSERVADA' ? 'Reenviar rendición' : 'Enviar rendición al gerente'} onClose={onClose}
       footer={<>
         <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-        <Button disabled={send.isPending} onClick={() => send.mutate()}><Send size={15} /> {send.isPending ? 'Enviando…' : `Enviar ${money(p.amount)}`}</Button>
+        <Button onClick={send.run}><Send size={15} /> Enviar {money(p.amount)}</Button>
       </>}>
       <ErrorBox error={send.error} />
       <Head p={p} />
       <div className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-500/10">Total a rendir: <b className="tabular-nums">{money(p.amount)}</b></div>
       {p.status === 'OBSERVADA' && <p className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:bg-rose-500/10 dark:text-rose-300">Observación del gerente: «{p.observation}»</p>}
-      <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+      <p className="mb-3 text-sm text-slate-600">
         Al enviarla, los gastos de este mes ya no se podrán registrar, editar ni anular, salvo que el gerente la observe.
         {isCurrent && <b className="text-amber-700 dark:text-amber-300"> El mes todavía no termina: los gastos que surjan después tendrán que ir al mes siguiente.</b>}
       </p>
@@ -189,19 +196,20 @@ function SendDialog({ period: p, onClose, onDone }: { period: ExpensePeriod; onC
 
 function ObserveDialog({ period: p, onClose, onDone }: { period: ExpensePeriod; onClose: () => void; onDone: () => void }) {
   const [text, setText] = useState('')
-  const obs = useMutation({
-    mutationFn: () => api<ApiResponse<ExpensePeriod>>(`/expense-periods/${p.id}/observe`, { method: 'POST', body: { observation: text.trim() } }),
-    onSuccess: () => { onDone(); toast.success('Rendición observada', `Se avisó a ${p.sent_by ?? 'quien la envió'}`); onClose() },
-  })
+  const obs = useStamped(() => api(`/expense-periods/${p.id}/observe`, { method: 'POST', body: { observation: text.trim() } }), onDone, onClose)
+  if (obs.showing) {
+    return <Progress p={p} amount={p.sent_amount ?? p.amount} done={obs.done} what="observación"
+      saving="Avisando a la sede y reabriendo sus gastos" opening={`Se avisó a ${p.sent_by ?? 'quien la envió'}`} />
+  }
   return (
     <Modal open title="Observar rendición" onClose={onClose}
       footer={<>
         <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-        <Button disabled={text.trim().length < 3 || obs.isPending} onClick={() => obs.mutate()}>{obs.isPending ? 'Guardando…' : 'Devolver con observación'}</Button>
+        <Button disabled={text.trim().length < 3} onClick={obs.run}>Devolver con observación</Button>
       </>}>
       <ErrorBox error={obs.error} />
       <Head p={p} />
-      <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">La rendición vuelve a la sede para que corrija los gastos y la reenvíe.</p>
+      <p className="mb-3 text-sm text-slate-600">La rendición vuelve a la sede para que corrija los gastos y la reenvíe.</p>
       <Field label="Observación *"><textarea className={textArea} value={text} maxLength={500} autoFocus onChange={(e) => setText(e.target.value)} placeholder="Ej.: falta el comprobante del gasto del día 12" /></Field>
     </Modal>
   )
@@ -210,28 +218,29 @@ function ObserveDialog({ period: p, onClose, onDone }: { period: ExpensePeriod; 
 function ReimburseDialog({ period: p, onClose, onDone }: { period: ExpensePeriod; onClose: () => void; onDone: () => void }) {
   const [f, setF] = useState({ amount: p.sent_amount ?? p.amount, date: monthRange().to, method: 'EFECTIVO' as PayMethod, reference: '', note: '' })
   const upd = (x: Partial<typeof f>) => setF((s) => ({ ...s, ...x }))
-  const pay = useMutation({
-    mutationFn: () => api<ApiResponse<ExpensePeriod>>(`/expense-periods/${p.id}/reimburse`, {
-      method: 'POST', body: { ...f, reference: f.reference.trim() || null, note: f.note.trim() || null },
-    }),
-    onSuccess: () => { onDone(); toast.success('Reembolso registrado', `${monthName(p.year, p.month)} quedó cerrado`); onClose() },
-  })
+  const pay = useStamped(() => api(`/expense-periods/${p.id}/reimburse`, {
+    method: 'POST', body: { ...f, reference: f.reference.trim() || null, note: f.note.trim() || null },
+  }), onDone, onClose)
+  if (pay.showing) {
+    return <Progress p={p} amount={f.amount} done={pay.done} what="reembolso"
+      saving="Registrando el reembolso y cerrando el mes" opening="El mes quedó cerrado · volviendo a Rendiciones…" />
+  }
   const diff = Number(f.amount) - Number(p.sent_amount ?? p.amount)
   return (
     <Modal open title="Reembolsar y cerrar el mes" onClose={onClose}
       footer={<>
         <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-        <Button disabled={!(Number(f.amount) > 0) || !f.date || pay.isPending} onClick={() => pay.mutate()}>
-          <CheckCircle2 size={15} /> {pay.isPending ? 'Guardando…' : 'Registrar reembolso'}
+        <Button disabled={!(Number(f.amount) > 0) || !f.date} onClick={pay.run}>
+          <CheckCircle2 size={15} /> Registrar reembolso
         </Button>
       </>}>
       <ErrorBox error={pay.error} />
       <Head p={p} />
       <div className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-500/10">
         Rendido: <b className="tabular-nums">{money(p.sent_amount)}</b> · enviado por {p.sent_by} el {fmtDateTime(p.sent_time)}
-        {p.note && <div className="text-slate-600 dark:text-slate-400">«{p.note}»</div>}
+        {p.note && <div className="text-slate-600">«{p.note}»</div>}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Monto reembolsado (S/) *"><Input type="number" inputMode="decimal" step="0.01" min="0.01" value={f.amount} onChange={(e) => upd({ amount: e.target.value })} className="tabular-nums" /></Field>
         <Field label="Fecha *"><Input type="date" value={f.date} max={monthRange().to} onChange={(e) => upd({ date: e.target.value })} /></Field>
         <Field label="Forma">

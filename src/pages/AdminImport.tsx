@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, CircleCheck, Download, FileUp, GraduationCap, RefreshCw, School, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
+import RegisterProgress from '../components/RegisterProgress'
 import { Button, ErrorBox, PageHeader } from '../components/ui'
 import { api } from '../lib/api'
 import { downloadFile } from '../lib/download'
 import { useCan, UI } from '../lib/permissions'
+import { useStamped } from '../lib/registerProgress'
 import { toast } from '../lib/toast'
 
 type Kind = 'docentes' | 'instituciones'
@@ -41,16 +43,12 @@ export default function AdminImport() {
   const preview = useMutation({
     mutationFn: (f: { name: string; b64: string }) => api<ImportOut>(`/admin/import/${kind}/preview`, { method: 'POST', body: { filename: f.name, content_b64: f.b64 } }),
   })
-  const run = useMutation({
-    mutationFn: () => api<ImportOut>(`/admin/import/${kind}`, { method: 'POST', body: { filename: file!.name, content_b64: file!.b64 } }),
-    onSuccess: (r) => {
-      toast.success('Importación terminada', `${r.create} nuevos, ${r.update} actualizados${r.errors ? `, ${r.errors} con error (omitidos)` : ''}`)
+  const run = useStamped(() => api<ImportOut>(`/admin/import/${kind}`, { method: 'POST', body: { filename: file!.name, content_b64: file!.b64 } }),
+    () => {
       qc.invalidateQueries({ queryKey: ['import-stats'] })
       qc.invalidateQueries({ queryKey: [kind === 'docentes' ? 'teachers' : 'workcenters'] })
-      preview.reset()
-      setFile(null)
     },
-  })
+    () => { preview.reset(); setFile(null) })
 
   const pick = async (f: File | undefined) => {
     if (!f) return
@@ -64,12 +62,13 @@ export default function AdminImport() {
   const p = preview.data
   const rows = (p?.rows ?? []).filter((r) => !onlyErrors || r.action === 'ERROR')
   const info = KINDS.find((k) => k.kind === kind)!
+  const counted = (run.done && run.data) || p // lo revisado y, al terminar, lo que de verdad se guardó
 
   return (
     <>
       <PageHeader title="Importar datos" subtitle="Carga masiva de docentes e instituciones educativas desde un archivo .csv o Excel (.xlsx)." />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {KINDS.map((k) => (
           <button key={k.kind} type="button" onClick={() => choose(k.kind)}
             className={`flex items-center gap-3 rounded-xl border p-4 text-left shadow-card transition ${kind === k.kind ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500 dark:bg-brand-500/10' : 'border-slate-200 bg-surface hover:border-slate-300'}`}>
@@ -108,8 +107,8 @@ export default function AdminImport() {
             <span className="text-rose-700 dark:text-rose-300"><b className="tabular-nums">{p.errors}</b> con error</span>
             {p.errors > 0 && <label className="flex items-center gap-1.5 text-slate-600"><input type="checkbox" className="accent-brand-600" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} /> Solo errores</label>}
             <div className="ml-auto">
-              <Button onClick={() => run.mutate()} disabled={run.isPending || p.create + p.update === 0}>
-                <Upload size={16} /> {run.isPending ? 'Importando…' : `Importar ${p.create + p.update} filas`}
+              <Button onClick={run.run} disabled={p.create + p.update === 0}>
+                <Upload size={16} /> Importar {p.create + p.update} filas
               </Button>
             </div>
           </div>
@@ -136,8 +135,13 @@ export default function AdminImport() {
           </div>
         </div>
       )}
-      {run.data && (
-        <p className="mt-3 flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-300"><CircleCheck size={16} /> Última importación: {run.data.create} nuevos y {run.data.update} actualizados.</p>
+      {run.showing && counted && (
+        <RegisterProgress done={run.done} what="importación" customer={file?.name ?? info.label}
+          details={[info.label, `${counted.create} nuevos`, `${counted.update} actualizados`, ...(counted.errors ? [`${counted.errors} con error (omitidos)`] : [])]}
+          saving="Guardando las filas revisadas" opening="Volviendo a Importar datos…" slowNote="Sigue en proceso; con muchas filas puede tardar." />
+      )}
+      {run.data && !run.showing && (
+        <p className="mt-3 flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-300"><CircleCheck size={16} /> Última importación: {run.data.create} nuevos y {run.data.update} actualizados{run.data.errors ? `; ${run.data.errors} con error, omitidos` : ''}.</p>
       )}
     </>
   )

@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, X } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ProductPicker from '../components/ProductPicker'
+import RegisterProgress from '../components/RegisterProgress'
 import { CustomerPicker, LineRow, cents, fromCents, linePayload, newLine, type SaleLine } from '../components/SaleLines'
 import { Button, ErrorBox, Field, Input, PageHeader, Select } from '../components/ui'
 import { api } from '../lib/api'
@@ -10,7 +11,7 @@ import { useAuth } from '../lib/auth'
 import { useEmployees, useLocations, usePaymentMethods, useStores } from '../lib/catalog'
 import { money } from '../lib/format'
 import type { ApiResponse, Customer, Sale } from '../lib/types'
-import { toast } from '../lib/toast'
+import { useAfterStamp, withMinTime } from '../lib/registerProgress'
 import FormFooter from '../components/FormFooter'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -63,8 +64,11 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
     setLines((ls) => ls.map((l) => (l.product.tracking_type === 'UNIT' ? { ...l, unitIds: [], quantity: 0 } : l)))
   }
 
+  // La animación espera a la respuesta; al confirmar se ve el sello un momento y recién se abre la venta
+  const afterStamp = useAfterStamp()
+  const top = useRef<HTMLFormElement>(null)
   const save = useMutation({
-    mutationFn: () => api<ApiResponse<Sale>>('/sales', {
+    mutationFn: () => withMinTime(api<ApiResponse<Sale>>('/sales', {
       method: 'POST',
       body: {
         voucher_type: type, store_id: Number(storeId), voucher_series: Number(series), voucher_num: Number(num), date,
@@ -72,11 +76,11 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
         paymentmethod_id: Number(methodId), salesman_id: salesmanId ? Number(salesmanId) : null, note: note || null,
         lines: lines.map(linePayload),
       },
-    }),
+    })),
+    onError: () => top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), // el motivo sale arriba
     onSuccess: (r) => {
       for (const k of ['sales', 'stock', 'units']) qc.invalidateQueries({ queryKey: [k] })
-      toast.success(isInvoice ? 'Factura registrada' : 'Boleta registrada', r.data.voucher)
-      navigate(`/creditos/ventas?ver=${r.data.id}`)
+      afterStamp(() => navigate(`/creditos/ventas?ver=${r.data.id}`))
     },
   })
 
@@ -90,14 +94,14 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
   ].filter(Boolean) as string[]
 
   return (
-    <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
+    <form ref={top} onSubmit={(e: FormEvent) => { e.preventDefault(); if (!save.isPending && !save.isSuccess) save.mutate() }}>
       <PageHeader title={`Registrar venta con ${label}`}
         actions={<Link to="/creditos/ventas"><Button variant="secondary" type="button"><ArrowLeft size={16} /> Volver</Button></Link>} />
       <ErrorBox error={save.error} />
 
       <section className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card p-4">
         <h2 className="mb-3 text-sm font-semibold text-slate-700">Comprobante</h2>
-        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Field label="Tienda *" className="lg:col-span-2">
             <Select required value={storeId} onChange={(e) => changeStore(e.target.value)}>
               <option value="">— Elegir —</option>
@@ -143,7 +147,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
               placeholder={isInvoice ? 'Opcional: vincular a un socio…' : 'Opcional: buscar socio para llenar sus datos…'} />
           )}
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label={isInvoice ? 'RUC *' : 'DNI'}>
             <Input inputMode="numeric" maxLength={isInvoice ? 11 : 8} value={idn} onChange={(e) => setIdn(e.target.value.replace(/\D/g, ''))}
               placeholder={isInvoice ? '11 dígitos' : 'Opcional, 8 dígitos'} className={idn && !idnOk ? 'border-red-400' : ''} />
@@ -190,6 +194,11 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
       <FormFooter problems={problems} busy={save.isPending} label={`Registrar ${label}`}
         dirty={lines.length > 0 || num !== '' || name.trim() !== ''}
         summary={<>Total <b className="ml-1 text-base tabular-nums">{money(fromCents(totalCents))}</b></>} />
+      {(save.isPending || save.isSuccess) && (
+        <RegisterProgress done={save.isSuccess} what={label} code={`${pad(series, 3)}-${pad(num, 6)}`} customer={name.trim()}
+          details={[money(fromCents(totalCents)), `${lines.length} ${lines.length === 1 ? 'producto' : 'productos'}`]}
+          saving="Guardando comprobante, productos y stock" opening="Abriendo la venta…" />
+      )}
     </form>
   )
 }

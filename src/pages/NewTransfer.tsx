@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Trash2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ProductPicker from '../components/ProductPicker'
+import RegisterProgress from '../components/RegisterProgress'
 import { Button, EmptyRow, ErrorBox, Field, Input, PageHeader, Select } from '../components/ui'
 import { api } from '../lib/api'
 import { useLocations } from '../lib/catalog'
 import type { ApiList, AvailableUnit, Product, StockRow } from '../lib/types'
-import { toast } from '../lib/toast'
+import { useAfterStamp, withMinTime } from '../lib/registerProgress'
 import FormFooter from '../components/FormFooter'
 
 interface Line {
@@ -38,26 +39,30 @@ export default function NewTransfer() {
     setLines((ls) => ls.map((l) => (l.product.tracking_type === 'UNIT' ? { ...l, unitIds: [], quantity: 0 } : l)))
   }
 
+  // La animación espera a la respuesta; al confirmar se ve el sello un momento y recién se vuelve a la lista
+  const afterStamp = useAfterStamp()
+  const top = useRef<HTMLFormElement>(null)
   const save = useMutation({
-    mutationFn: () => api('/transfers', {
+    mutationFn: () => withMinTime(api('/transfers', {
       method: 'POST',
       body: {
         from_location_id: Number(fromId), to_location_id: Number(toId), date, note: note || null,
         lines: lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity, unit_ids: l.unitIds })),
       },
-    }),
+    })),
+    onError: () => top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), // el motivo sale arriba
     onSuccess: () => {
-      toast.success('Movimiento registrado')
-      qc.invalidateQueries({ queryKey: ['transfers'] })
-      qc.invalidateQueries({ queryKey: ['stock'] })
-      navigate('/compras/movimientos')
+      for (const k of ['transfers', 'stock', 'stock-units', 'stock-monitor', 'stock-flow', 'units']) qc.invalidateQueries({ queryKey: [k] })
+      afterStamp(() => navigate('/compras/movimientos'))
     },
   })
 
+  const placeName = (id: string) => locations.data?.find((l) => String(l.id) === id)?.name ?? ''
+  const pieces = lines.reduce((s, l) => s + (l.quantity || 0), 0)
   const sameLocation = fromId !== '' && fromId === toId
 
   return (
-    <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
+    <form ref={top} onSubmit={(e: FormEvent) => { e.preventDefault(); if (!save.isPending && !save.isSuccess) save.mutate() }}>
       <PageHeader title="Nuevo movimiento de stock"
         actions={<Link to="/compras/movimientos"><Button variant="secondary" type="button"><ArrowLeft size={16} /> Volver</Button></Link>} />
       <ErrorBox error={save.error} />
@@ -90,7 +95,7 @@ export default function NewTransfer() {
             }} />
           ) : <p className="text-sm text-slate-500">Elige primero la ubicación de origen.</p>}
         </div>
-        <table className="w-full text-sm">
+        <table className="rtable w-full text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
             <tr><th className="px-3 py-2">Producto</th><th className="w-28 px-3 py-2 text-right">En origen</th><th className="w-28 px-3 py-2">Mover</th><th className="w-10" /></tr>
           </thead>
@@ -109,6 +114,11 @@ export default function NewTransfer() {
           !fromId && 'Elige el origen', !toId && 'Elige el destino', sameLocation && 'El origen y el destino deben ser distintos',
           lines.length === 0 && 'Agrega al menos un producto', lines.some((l) => l.quantity <= 0) && 'Revisa las cantidades',
         ].filter(Boolean) as string[]} />
+      {(save.isPending || save.isSuccess) && (
+        <RegisterProgress done={save.isSuccess} what="movimiento" customer={`${placeName(fromId)} → ${placeName(toId)}`}
+          details={[`${lines.length} ${lines.length === 1 ? 'producto' : 'productos'}`, `${pieces} ${pieces === 1 ? 'unidad' : 'unidades'}`]}
+          saving="Moviendo el stock de una ubicación a otra" opening="Stock actualizado · volviendo a Movimientos…" />
+      )}
     </form>
   )
 }
@@ -141,13 +151,13 @@ function LineRow({ line, fromId, onChange, onRemove }: {
 
   return (
     <tr className="border-t border-slate-100 align-top">
-      <td className="px-3 py-2">
+      <td className="rt-title px-3 py-2">
         <div className="font-medium">{line.product.name}</div>
         <div className="text-xs text-slate-500">{line.product.code}</div>
         {isUnit && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {units.data?.map((u) => (
-              <label key={u.id} className={`flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] ${line.unitIds.includes(u.id) ? 'border-brand-500 bg-brand-50' : 'border-slate-200'}`}>
+              <label key={u.id} className={`flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] max-sm:gap-2 max-sm:px-2.5 max-sm:py-1.5 max-sm:text-xs ${line.unitIds.includes(u.id) ? 'border-brand-500 bg-brand-50' : 'border-slate-200'}`}>
                 <input type="checkbox" className="accent-brand-600" checked={line.unitIds.includes(u.id)} onChange={() => toggle(u.id)} />
                 {Object.values(u.identifiers).join(' / ')}
               </label>
@@ -166,8 +176,8 @@ function LineRow({ line, fromId, onChange, onRemove }: {
           </>
         )}
       </td>
-      <td className="px-2 py-2">
-        <button type="button" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={onRemove} title="Quitar"><Trash2 size={15} /></button>
+      <td className="rt-check px-2 py-2">
+        <button type="button" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={onRemove} title="Quitar" aria-label="Quitar producto"><Trash2 size={15} /></button>
       </td>
     </tr>
   )

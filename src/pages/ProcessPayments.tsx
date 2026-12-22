@@ -5,10 +5,12 @@ import { memo, useCallback, useMemo, useRef, useState, type FormEvent } from 're
 import { Link, useNavigate } from 'react-router-dom'
 import CollectionFilters, { defaultFilters, filterQuery, type CollectionFilterValues } from '../components/CollectionFilters'
 import FormFooter from '../components/FormFooter'
+import RegisterProgress from '../components/RegisterProgress'
 import { cents, fromCents } from '../components/SaleLines'
 import { Button, EmptyRow, ErrorBox, Input, Modal, PageHeader, SkeletonRows, useDebounced } from '../components/ui'
 import { api } from '../lib/api'
 import { MONTHS, fmtDate, money } from '../lib/format'
+import { useAfterStamp, withMinTime } from '../lib/registerProgress'
 import { toast } from '../lib/toast'
 import type { PendingInstallment, PendingList, ProcessResult, UgelImport } from '../lib/types'
 import UgelImportPanel from '../components/UgelImportPanel'
@@ -134,8 +136,25 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
   }, { pay: 0, disc: 0, carry: 0, carryAmount: 0 })
   const invalid = selected.filter((r) => rowProblem(r, editOf(r)))
 
+  // Animación: guarda sus propias cifras, porque al terminar la lista se recarga y la selección se vacía
+  const [progress, setProgress] = useState<{ done: boolean; count: number; details: string[] } | null>(null)
+  const afterStamp = useAfterStamp()
+  const sending = useRef(false) // candado inmediato: un doble clic llega antes de que la pantalla se redibuje
   const process = useMutation({
-    mutationFn: () => api<ProcessResult>(`${cfg.api}/process`, {
+    onMutate: () => {
+      setConfirming(false)
+      setProgress({ done: false, count: selected.length, details: [
+        `Cobrado ${money(fromCents(totals.pay))}`,
+        ...(totals.disc > 0 ? [`Descuento ${money(fromCents(totals.disc))}`] : []),
+        ...(totals.carry > 0 ? [`${totals.carry} a cuota adicional`] : []),
+      ] })
+    },
+    onSettled: () => { sending.current = false },
+    onError: () => {
+      setProgress(null)
+      setConfirming(true) // el motivo sale en la ventana de confirmación
+    },
+    mutationFn: () => withMinTime(api<ProcessResult>(`${cfg.api}/process`, {
       method: 'POST',
       body: {
         items: selected.map((r) => {
@@ -144,9 +163,8 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
             note: e.note || null, close: e.close }
         }),
       },
-    }),
+    })),
     onSuccess: (r) => {
-      setConfirming(false)
       const chosen = new Set(selected.map((x) => x.id))
       const report = buildProcessReport({
         result: r, imported, by: user?.fullname ?? '—', period,
@@ -156,9 +174,9 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
       })
       saveProcessReport(report, mode)
       setHasLast(true)
-      setResult(report)
+      setProgress((p) => p && { ...p, done: true })
+      afterStamp(() => { setProgress(null); setResult(report) }) // después del sello, el resumen
       setImported(null)
-      toast.success(`${r.processed} cuota${r.processed === 1 ? '' : 's'} procesada${r.processed === 1 ? '' : 's'}`, `Cobrado ${money(r.payment_amount)}`)
       for (const k of cfg.keys) qc.invalidateQueries({ queryKey: [k] })
     },
   })
@@ -214,7 +232,7 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
       <ErrorBox error={list.error} />
 
       {summary && !imported && (
-        <div className="mb-3 grid gap-3 sm:grid-cols-3">
+        <div className="mb-3 stat-grid grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Stat label={allActive ? 'Préstamos vigentes · próxima cuota' : `Cuotas por cobrar · ${period}`} value={summary.count.toLocaleString('es-PE')} hint={`${summary.customers.toLocaleString('es-PE')} socios`} />
           <Stat label="Monto de las cuotas" value={money(summary.amount)} />
           <Stat label="Pendiente de cobro" value={money(summary.pending)} strong />
@@ -234,8 +252,8 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
         <Button type="button" variant="secondary" disabled={!selected.length} onClick={() => setAll(() => ({ pay: '0' }))} title="No se descontó: la cuota pasa completa a una adicional si está marcada «Cerrar»">
           <CircleSlash size={15} /> Pagar 0.00
         </Button>
-        <span className="flex items-center gap-1">
-          <Input type="date" className="w-40" value={bulkDate} onChange={(e) => setBulkDate(e.target.value)} aria-label="Fecha de pago para las elegidas" />
+        <span className="flex items-center gap-1 max-sm:w-full">
+          <Input type="date" className="w-40 max-sm:!w-auto max-sm:flex-1" value={bulkDate} onChange={(e) => setBulkDate(e.target.value)} aria-label="Fecha de pago para las elegidas" />
           <Button type="button" variant="secondary" disabled={!selected.length || !bulkDate} onClick={() => setAll(() => ({ date: bulkDate }))}>
             <CalendarCheck size={15} /> Aplicar fecha
           </Button>
@@ -289,8 +307,12 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
 
       <Modal title="Confirmar proceso" open={confirming} onClose={() => setConfirming(false)} footer={<>
         <Button type="button" variant="secondary" onClick={() => setConfirming(false)}>Cancelar</Button>
-        <Button type="button" disabled={process.isPending} onClick={() => process.mutate()}>
-          {process.isPending ? 'Procesando…' : 'Sí, procesar'}
+        <Button type="button" disabled={process.isPending || progress !== null} onClick={() => {
+          if (sending.current) return
+          sending.current = true
+          process.mutate()
+        }}>
+          Sí, procesar
         </Button>
       </>}>
         <ErrorBox error={process.error} />
@@ -302,6 +324,11 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
           {totals.carry > 0 && <Line label={`Saldo a ${totals.carry} cuota${totals.carry === 1 ? '' : 's'} adicional${totals.carry === 1 ? '' : 'es'}`} value={money(fromCents(totals.carryAmount))} />}
         </dl>
       </Modal>
+
+      {progress && (
+        <RegisterProgress done={progress.done} what="pagos" slowNote="Sigue en proceso; con muchas cuotas puede tardar." customer={`${progress.count} ${progress.count === 1 ? 'cuota' : 'cuotas'}`} details={progress.details}
+          saving="Registrando los pagos y actualizando los saldos" opening="Preparando el resumen…" />
+      )}
 
       <Modal title="Pagos procesados" open={result !== null} onClose={() => setResult(null)}
         footer={<>
@@ -399,7 +426,7 @@ function Stat({ label, value, hint, strong }: { label: string; value: string; hi
   return (
     <div className="rounded-xl border border-slate-200 bg-surface px-4 py-3 shadow-card">
       <div className="text-xs text-slate-500">{label}</div>
-      <div className={`mt-0.5 text-xl font-semibold tabular-nums ${strong ? 'text-brand-700' : 'text-slate-900'}`}><CountUp text={value} /></div>
+      <div className={`mt-0.5 text-lg font-semibold sm:text-xl tabular-nums ${strong ? 'text-brand-700' : 'text-slate-900'}`}><CountUp text={value} /></div>
       {hint && <div className="text-xs text-slate-500">{hint}</div>}
     </div>
   )

@@ -107,7 +107,7 @@ function Receipt({ l, copy }: { l: Loan; copy?: boolean }) {
 
       <h1 className="mt-2 text-[19px] font-bold text-slate-800">RECIBO DE EGRESO</h1>
 
-      <div className="mt-2 grid gap-6 sm:grid-cols-[1fr_auto] print:grid-cols-[1fr_auto]">
+      <div className="mt-2 grid grid-cols-1 gap-6 sm:grid-cols-[1fr_auto] print:grid-cols-[1fr_auto]">
         <div className="space-y-1.5">
           <Row label="Hemos recibido"><b className="uppercase">{COMPANY.name.replace(/ CB$/, '')}</b></Row>
           <Row label="La suma de:">{sol(l.granted_amount)} ({amountInWords(l.granted_amount)})</Row>

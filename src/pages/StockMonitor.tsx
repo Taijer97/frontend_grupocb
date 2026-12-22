@@ -65,15 +65,15 @@ export default function StockMonitor() {
         <span className="ml-auto text-sm text-slate-500">{rows.length} productos · {totals.stock} unidades</span>
       </div>
       <ErrorBox error={data.error} />
-      <div className="max-h-[calc(100vh-15rem)] overflow-auto rounded-xl border border-slate-200 bg-surface shadow-card">
-        <table className="w-full text-sm">
+      <div className="overflow-auto sm:max-h-[calc(100dvh-15rem)] rounded-xl border border-slate-200 bg-surface shadow-card">
+        <table className="rtable w-full text-sm">
           <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
             <tr>
               <th className="sticky left-0 z-10 w-36 min-w-36 bg-slate-50 px-3 py-2 text-left sm:w-auto sm:min-w-72">Producto</th>
               <th className="px-2 py-2 text-center" title="Unidades compradas"><ArrowUpRight size={13} className="mx-auto text-sky-600" />Compras</th>
               <th className="px-2 py-2 text-center" title="Unidades vendidas"><ArrowDownRight size={13} className="mx-auto text-sky-600" />Ventas</th>
               <th className="px-2 py-2 text-center" title="Suma de todas las ubicaciones">Invent.</th>
-              {cols.map((l) => <th key={l.key} className="px-1 py-2 font-medium"><LocHead loc={l} /></th>)}
+              {cols.map((l) => <th key={l.key} aria-label={l.name} className="px-1 py-2 font-medium"><LocHead loc={l} /></th>)}
             </tr>
           </thead>
           <tbody>
@@ -81,7 +81,7 @@ export default function StockMonitor() {
             {rows.map((r) => (
               <tr key={r.product_id} onClick={() => setParams({ producto: String(r.product_id) })}
                 className={cx('cursor-pointer border-t border-slate-100', r.ok ? 'hover:bg-brand-50/60' : 'bg-red-50 text-red-800 hover:bg-red-100')}>
-                <td className={cx('sticky left-0 px-3 py-1.5', r.ok ? 'bg-surface' : 'bg-red-50')}>
+                <td className={cx('px-3 py-1.5 sm:sticky sm:left-0', r.ok ? 'bg-surface' : 'bg-red-50')}>
                   <div className="flex items-center gap-1.5">
                     {r.tracking_type === 'UNIT' && <span title="Control por unidad (serie/IMEI)"><Barcode size={13} className="shrink-0 text-slate-400" /></span>}
                     <span className="line-clamp-2 text-xs sm:line-clamp-1 sm:text-sm" title={r.name}>{r.name}</span>
@@ -99,9 +99,9 @@ export default function StockMonitor() {
             {data.data && rows.length === 0 && <tr><td colSpan={4 + cols.length} className="px-3 py-8 text-center text-slate-500">Sin productos.</td></tr>}
           </tbody>
           {rows.length > 0 && (
-            <tfoot className="sticky bottom-0 border-t border-slate-200 bg-slate-50 text-xs font-semibold">
+            <tfoot className="border-t border-slate-200 bg-slate-50 text-xs font-semibold sm:sticky sm:bottom-0">
               <tr>
-                <td className="sticky left-0 bg-slate-50 px-3 py-2">Total</td>
+                <td className="bg-slate-50 px-3 py-2 sm:sticky sm:left-0">Total</td>
                 <td className="px-2 py-2 text-center tabular-nums">{totals.input}</td>
                 <td className="px-2 py-2 text-center tabular-nums">{totals.output}</td>
                 <td className="px-2 py-2 text-center tabular-nums">{totals.stock}</td>
@@ -155,12 +155,12 @@ export function ProductFlowModal({ productId, onClose }: { productId: number; on
             )}
           </div>
           {showUnits ? <UnitsTable units={units.data} loading={units.isPending} error={units.error} /> : (
-            <div className="max-h-[60vh] overflow-auto rounded-lg border border-slate-200">
-              <table className="w-full text-xs">
+            <div className="overflow-auto rounded-lg border border-slate-200 sm:max-h-[60vh]">
+              <table className="rtable w-full text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
                   <tr>
                     <th className="px-2 py-2 text-left">N°</th><th className="px-2 py-2 text-left">Fecha</th><th className="px-2 py-2 text-left">Tipo</th>
-                    {f.locations.map((l) => <th key={l.key} className="px-1 py-2 font-medium"><LocHead loc={l} /></th>)}
+                    {f.locations.map((l) => <th key={l.key} aria-label={l.name} className="px-1 py-2 font-medium"><LocHead loc={l} /></th>)}
                     <th className="min-w-56 px-2 py-2 text-left">Referencia</th>
                   </tr>
                 </thead>
@@ -170,15 +170,15 @@ export function ProductFlowModal({ productId, onClose }: { productId: number; on
                     const link = refLink(m)
                     return (
                       <tr key={m.id} className="border-t border-slate-100">
-                        <td className="px-2 py-1 text-slate-400 tabular-nums">{i + 1}</td>
+                        <td className="rt-hide px-2 py-1 text-slate-400 tabular-nums">{i + 1}</td>
                         <td className="px-2 py-1 whitespace-nowrap">{m.date ? fmtDate(m.date) : '—'}</td>
-                        <td className={cx('px-2 py-1 whitespace-nowrap', cls)}><Icon size={12} className="mr-1 inline" />{label}</td>
+                        <td className={cx('rt-title px-2 py-1 whitespace-nowrap', cls)}><Icon size={12} className="mr-1 inline" />{label}</td>
                         {f.locations.map((l) => (
                           <td key={l.key} className={cx('px-1 py-1 text-center font-semibold tabular-nums', l.key === m.location && cls)}>
                             {l.key === m.location ? (m.quantity > 0 ? `+${m.quantity}` : m.quantity) : ''}
                           </td>
                         ))}
-                        <td className="max-w-72 px-2 py-1">
+                        <td className="rt-wide max-w-72 px-2 py-1">
                           <span className="line-clamp-1" title={m.reference ?? ''}>{m.reference || '—'}</span>
                           {link && <Link to={link.to} className="text-[11px] text-brand-700 hover:underline">{link.label}</Link>}
                         </td>
@@ -186,7 +186,7 @@ export function ProductFlowModal({ productId, onClose }: { productId: number; on
                     )
                   })}
                 </tbody>
-                <tfoot className="sticky bottom-0 bg-slate-50 font-semibold">
+                <tfoot className="bg-slate-50 font-semibold sm:sticky sm:bottom-0">
                   <tr className="border-t border-slate-200">
                     <td colSpan={3} className="px-2 py-2">Saldo según movimientos</td>
                     {f.locations.map((l) => <td key={l.key} className="px-1 py-2 text-center tabular-nums">{f.totals[l.key] || ''}</td>)}

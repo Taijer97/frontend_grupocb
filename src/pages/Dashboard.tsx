@@ -87,7 +87,7 @@ export default function Dashboard() {
 
       <PinnedSection can={(path) => can(screensFor(path))} />
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <section className="rounded-xl border border-slate-200 bg-surface shadow-card shadow-card">
           <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Acciones rápidas</h2>
           <ul className="divide-y divide-slate-100">
@@ -107,7 +107,7 @@ export default function Dashboard() {
               )
             })}
           </ul>
-          <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
+          <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500 max-md:hidden">
             Consejo: pulsa <kbd className="rounded border border-slate-200 bg-slate-50 px-1">Ctrl K</kbd> para ir a cualquier pantalla.
           </p>
         </section>
@@ -115,7 +115,7 @@ export default function Dashboard() {
         <section className="rounded-xl border border-slate-200 bg-surface shadow-card shadow-card lg:col-span-2">
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
             <h2 className="text-sm font-semibold">Últimas ventas</h2>
-            <Link to="/creditos/ventas" className="text-xs font-medium text-brand-700 hover:underline">Ver todas</Link>
+            <Link to="/creditos/ventas" className="text-xs font-medium text-brand-700 hover:underline max-sm:-my-2 max-sm:py-2.5 max-sm:text-sm">Ver todas</Link>
           </div>
           <ul className="divide-y divide-slate-100">
             {recent.isPending && Array.from({ length: 5 }, (_, i) => (
@@ -145,12 +145,15 @@ export default function Dashboard() {
 /** Apartados anclados por el usuario (con el botón del alfiler en el menú o en la barra superior). */
 function PinnedSection({ can }: { can: (path: string) => boolean }) {
   const { pins, toggle, move } = usePins()
+  const [editing, setEditing] = useState(false) // en celular los botones de mover y quitar salen al tocar «Editar»
   const items = pins.map((path) => ({ path, info: pinInfo(path) })).filter((p) => p.info && can(p.path))
   return (
     <section className="mt-6">
       <div className="mb-2.5 flex items-center justify-between">
         <h2 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900"><Pin size={14} className="text-brand-600" /> Anclados</h2>
-        {items.length > 0 && <span className="text-xs text-slate-400">{items.length} de {MAX_PINS}</span>}
+        {items.length > 0 && <span className="flex items-center gap-3 text-xs text-slate-400">{items.length} de {MAX_PINS}
+          <button type="button" className="-my-2 py-2 text-sm font-medium text-brand-700 sm:hidden" aria-pressed={editing} onClick={() => setEditing((e) => !e)}>{editing ? 'Listo' : 'Editar'}</button>
+        </span>}
       </div>
       {items.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-300 px-4 py-5 text-center text-sm text-slate-500">
@@ -162,16 +165,16 @@ function PinnedSection({ can }: { can: (path: string) => boolean }) {
           {items.map(({ path, info }, i) => {
             const Icon = info!.icon
             return (
-              <li key={path} className="group/pin relative">
+              <li key={path} className="group/pin relative flex flex-col">
                 <Link to={path}
-                  className="flex h-full flex-col gap-2 rounded-xl border border-slate-200 bg-surface p-3.5 shadow-card transition hover:border-brand-500 hover:shadow">
+                  className="flex flex-1 flex-col gap-2 rounded-xl border border-slate-200 bg-surface p-3.5 shadow-card transition hover:border-brand-500 hover:shadow">
                   <span className="grid size-8 place-items-center rounded-md bg-brand-50 text-brand-600"><Icon size={16} /></span>
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium text-slate-800">{info!.label}</span>
                     <span className="block truncate text-xs text-slate-500">{info!.group}</span>
                   </span>
                 </Link>
-                <span className="absolute top-2 right-2 flex gap-0.5 opacity-0 transition group-hover/pin:opacity-100 focus-within:opacity-100 max-sm:opacity-100">
+                <span className={`absolute top-2 right-2 flex gap-0.5 opacity-0 transition group-hover/pin:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 max-sm:static max-sm:mt-1.5 max-sm:justify-end max-sm:gap-1.5 max-sm:opacity-100 ${editing ? '' : 'max-sm:hidden'}`}>
                   {i > 0 && <SmallBtn label="Mover a la izquierda" onClick={() => move(path, -1)}><ArrowLeft size={12} /></SmallBtn>}
                   {i < items.length - 1 && <SmallBtn label="Mover a la derecha" onClick={() => move(path, 1)}><ArrowNext size={12} /></SmallBtn>}
                   <SmallBtn label="Quitar de Inicio" onClick={() => toggle(path)}><X size={12} /></SmallBtn>
@@ -188,6 +191,6 @@ function PinnedSection({ can }: { can: (path: string) => boolean }) {
 function SmallBtn({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" title={label} aria-label={label} onClick={onClick}
-      className="grid size-6 place-items-center rounded-md border border-slate-200 bg-surface text-slate-500 hover:text-slate-900">{children}</button>
+      className="grid size-6 max-sm:size-9 place-items-center rounded-md border border-slate-200 bg-surface text-slate-500 hover:text-slate-900">{children}</button>
   )
 }

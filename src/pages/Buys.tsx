@@ -1,17 +1,19 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, Eye, FileSpreadsheet, Filter, FilterX, Plus, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { FilterEditor, HeaderFilter } from '../components/ColumnFilter'
-import { ColumnsMenu, FilterChips, GridFooter, MoreMenu, SortIcon } from '../components/DataGrid'
+import { ColumnsMenu, FilterChips, GridFooter, MobileSort, MoreMenu, SortIcon } from '../components/DataGrid'
 import { Button, EmptyRow, ErrorBox, Field, Input, Modal, PageHeader, Select, SkeletonRows, useDebounced } from '../components/ui'
 import { api } from '../lib/api'
 import PendingDeletion from '../components/PendingDeletion'
+import RegisterProgress from '../components/RegisterProgress'
 import { useCurrencies, useLocations } from '../lib/catalog'
 import { isActive, specParams, type FilterSpec, type FilterValues } from '../lib/columnFilters'
 import { downloadFile } from '../lib/download'
 import { fmtDate, money, voucherLabel } from '../lib/format'
 import { defaultPrefs, isPhone, loadPrefs, sortState } from '../lib/grid'
+import { useStamped } from '../lib/registerProgress'
 import { toast } from '../lib/toast'
 import type { ApiList, ApiResponse, Buy, BuySummary } from '../lib/types'
 
@@ -146,7 +148,7 @@ export default function Buys() {
     <>
       <PageHeader title="Compras" actions={<Link to="/compras/nueva"><Button><Plus size={16} /> Nueva compra</Button></Link>} />
 
-      <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex gap-2 lg:col-span-2">
           <Button variant="secondary" className="shrink-0 px-2.5" onClick={() => list.refetch()} aria-label="Actualizar" title="Actualizar">
             <RefreshCw size={16} className={list.isFetching ? 'animate-spin' : ''} />
@@ -229,12 +231,13 @@ export default function Buys() {
           onTake={(n) => { setPrefs((p) => ({ ...p, take: n })); setPage(1) }} />
       </div>
 
-      <Modal open={filtersOpen} title="Filtros" onClose={() => setFiltersOpen(false)}
+      <Modal open={filtersOpen} title="Filtros y orden" onClose={() => setFiltersOpen(false)}
         footer={<>
           <Button variant="secondary" onClick={() => { setColFilters({}); setPage(1) }}>Quitar todos</Button>
           <Button onClick={() => setFiltersOpen(false)}>Ver {total.toLocaleString('es-PE')} compra{total === 1 ? '' : 's'}</Button>
         </>}>
         <div className="space-y-3">
+          <MobileSort columns={COLUMNS} sort={prefs.sort} onSort={(sort) => { setPrefs((p) => ({ ...p, sort })); setPage(1) }} />
           {COLUMNS.filter((c) => specs[c.key]).map((c) => (
             <div key={c.key}>
               <div className="mb-1 text-xs font-medium text-slate-700">{c.label}</div>
@@ -253,15 +256,11 @@ function BuyDetail({ id, onClose, onOpen }: { id: number; onClose: () => void; o
   const [reversing, setReversing] = useState(false)
   const [reason, setReason] = useState('')
   const buy = useQuery({ queryKey: ['buy', id], queryFn: () => api<ApiResponse<Buy>>(`/buys/${id}`).then((r) => r.data) })
-  const reverse = useMutation({
-    mutationFn: () => api(`/buys/${id}/reverse`, { method: 'POST', body: { reason: reason.trim() } }),
-    onSuccess: () => {
-      toast.success('Solicitud enviada', 'Un administrador debe aprobar la anulación de la compra')
-      setReversing(false)
-      setReason('')
-      qc.invalidateQueries({ queryKey: ['buy', id] })
-      qc.invalidateQueries({ queryKey: ['admin'] })
-    },
+  const reverse = useStamped(() => api(`/buys/${id}/reverse`, { method: 'POST', body: { reason: reason.trim() } }), () => {
+    setReversing(false)
+    setReason('')
+    qc.invalidateQueries({ queryKey: ['buy', id] })
+    qc.invalidateQueries({ queryKey: ['admin'] })
   })
   const b = buy.data
   const canReverse = b?.type === 'STANDARD' && b.status === 'POSTED' && !b.pending_deletion
@@ -293,7 +292,7 @@ function BuyDetail({ id, onClose, onOpen }: { id: number; onClose: () => void; o
             {b.reversal_reason && <Item k="Motivo de anulación" v={b.reversal_reason} />}
           </dl>
           <div className="overflow-x-auto rounded-md border border-slate-200">
-            <table className="w-full">
+            <table className="rtable w-full">
               <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
                 <tr><th className="px-2 py-1.5">Producto</th><th className="px-2 py-1.5 text-right">Cant.</th>
                   <th className="px-2 py-1.5 text-right">Precio</th><th className="px-2 py-1.5 text-right">Total</th></tr>
@@ -322,16 +321,22 @@ function BuyDetail({ id, onClose, onOpen }: { id: number; onClose: () => void; o
               </tbody>
             </table>
           </div>
-          <div className="ml-auto w-60 space-y-1">
+          <div className="ml-auto w-60 space-y-1 max-sm:w-full">
             <Row k="Subtotal" v={money(b.subtotal, b.currency_sign)} />
             <Row k="IGV" v={money(b.tax, b.currency_sign)} />
             <Row k="Total" v={money(b.total, b.currency_sign)} bold />
           </div>
         </div>
       )}
-      <Modal open={reversing} title="Solicitar anulación de la compra" onClose={() => setReversing(false)}
+      {/* La ficha queda debajo: si se quitara, al volver por un error taparía la ventana del motivo */}
+      {b && reverse.showing && (
+        <RegisterProgress done={reverse.done} what="solicitud" code={`Compra #${b.id}`} customer={b.supplier_name}
+          details={['Anular compra', money(b.total, b.currency_sign)]}
+          saving="Avisando a los administradores" opening="Un administrador debe aprobarla; mientras tanto sigue igual" />
+      )}
+      <Modal open={reversing && !reverse.showing} title="Solicitar anulación de la compra" onClose={() => setReversing(false)}
         footer={<><Button variant="secondary" onClick={() => setReversing(false)}>Cancelar</Button>
-          <Button variant="danger" disabled={reason.trim().length < 3 || reverse.isPending} onClick={() => reverse.mutate()}>Enviar solicitud</Button></>}>
+          <Button variant="danger" disabled={reason.trim().length < 3} onClick={reverse.run}>Enviar solicitud</Button></>}>
         <ErrorBox error={reverse.error} />
         <p className="mb-3 text-sm text-slate-600">
           La solicitud queda pendiente hasta que un administrador la apruebe o rechace en Registros eliminados.

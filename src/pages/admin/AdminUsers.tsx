@@ -138,7 +138,7 @@ function UserForm({ id, onClose, onCreated }: { id: number | null; onClose: () =
         {editable && <Button type="submit" form="user-form" disabled={save.isPending || !form}>{id === null ? 'Crear usuario' : 'Guardar datos'}</Button>}</>}>
       {!form ? <p className="text-sm text-slate-500">Cargando…</p> : (
         <div className="space-y-6">
-          <form id="user-form" className="grid gap-3 sm:grid-cols-3" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
+          <form id="user-form" className="grid grid-cols-1 gap-3 sm:grid-cols-3" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
             <div className="sm:col-span-3"><ErrorBox error={save.error} /></div>
             <fieldset disabled={!editable} className="contents">
               <Field label="Nombres *" error={err('firstname')}><Input required maxLength={32} value={form.firstname} onChange={(e) => set('firstname', e.target.value)} /></Field>
@@ -240,7 +240,7 @@ function AccessEditor({ user, editable }: { user: AdminUser; editable: boolean }
       </div>
       <ErrorBox error={save.error} />
       <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
+        <table className="rtable w-full text-sm">
           <thead className="bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
             <tr><th className="px-3 py-2">Tienda</th><th className="px-3 py-2">Rol</th><th className="px-3 py-2">Predeterminada</th><th className="px-3 py-2">Activo</th><th className="w-10" /></tr>
           </thead>
@@ -253,7 +253,7 @@ function AccessEditor({ user, editable }: { user: AdminUser; editable: boolean }
                     {stores.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </Select>
                 </td>
-                <td className="px-3 py-1.5">
+                <td className="rt-wide px-3 py-1.5">
                   <Select disabled={!editable} value={r.profile_id} onChange={(e) => update(i, { profile_id: Number(e.target.value) })} aria-label="Rol">
                     {roles.data?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                   </Select>
@@ -347,15 +347,15 @@ function TempPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =>
       <p className="mb-3 text-sm">Para <b>{user.fullname}</b> (usuario <b>{user.nickname ?? user.email}</b>).</p>
       <div className="mb-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:bg-slate-500/10">
         <code className="flex-1 font-mono text-2xl font-bold tracking-[0.2em] select-all">{pw}</code>
-        <button type="button" onClick={copy} title="Copiar" className="rounded p-1.5 text-slate-500 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700"><Copy size={17} /></button>
-        {!done && <button type="button" onClick={() => setPw(makeTempPassword())} title="Generar otra" className="rounded p-1.5 text-slate-500 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700"><RefreshCw size={17} /></button>}
+        <button type="button" onClick={copy} title="Copiar" className="rounded p-1.5 text-slate-500 hover:bg-slate-200 hover:text-slate-700"><Copy size={17} /></button>
+        {!done && <button type="button" onClick={() => setPw(makeTempPassword())} title="Generar otra" className="rounded p-1.5 text-slate-500 hover:bg-slate-200 hover:text-slate-700"><RefreshCw size={17} /></button>}
       </div>
       {done ? (
         <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
           Activada. Dásela en persona o por un mensaje privado: vale <b>48 horas</b>, su contraseña anterior ya no sirve y, al entrar, el sistema le pedirá crear la suya.
         </p>
       ) : (
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+        <p className="text-sm text-slate-600">
           Al activarla, su contraseña anterior deja de servir. Con la provisional solo podrá crear su nueva contraseña; vale 48 horas.
         </p>
       )}

@@ -160,11 +160,11 @@ export default function Layout() {
                   <div className="mt-0.5 mb-1 ml-[17px] space-y-0.5 border-l border-slate-200 pl-3">
                     {group.items.map((item) => (
                       <div key={item.path} className="group/item relative">
-                        <NavLink to={item.path} end className={({ isActive }) => `${subCls(isActive)} pr-7`}>
+                        <NavLink to={item.path} end className={({ isActive }) => `${subCls(isActive)} pr-7 max-md:py-2.5 max-md:pr-10`}>
                           <span className="flex-1 truncate">{item.label}</span>
                           {!item.ready && <span className="rounded bg-slate-100 px-1.5 py-px text-[10px] font-medium text-slate-500">Pronto</span>}
                         </NavLink>
-                        {item.ready && <PinButton path={item.path} className="absolute top-1/2 right-1 -translate-y-1/2" />}
+                        {item.ready && <PinButton path={item.path} className="absolute top-1/2 right-1 -translate-y-1/2 max-md:right-0" />}
                       </div>
                     ))}
                   </div>
@@ -203,12 +203,12 @@ export default function Layout() {
             </button>
           )}
           <nav aria-label="Ruta" className="hidden min-w-0 items-center gap-1.5 text-sm sm:flex">
-            {crumbGroup && <><span className="text-slate-500">{crumbGroup}</span><ChevronRight size={14} className="text-slate-300" /></>}
+            {crumbGroup && <><span className="hidden whitespace-nowrap text-slate-500 lg:inline">{crumbGroup}</span><ChevronRight size={14} className="hidden shrink-0 text-slate-300 lg:block" /></>}
             <span className="truncate font-medium text-slate-900">{crumbPage ?? APP_NAME}</span>
             {pathname !== '/' && pinInfo(pathname) && <PinButton path={pathname} always />}
           </nav>
 
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className="ml-auto flex min-w-0 items-center gap-1.5">
             <StoreSwitcher />
             <button onClick={() => setPaletteOpen(true)}
               className="hidden h-9 w-64 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-left text-sm text-slate-400 transition hover:border-slate-300 lg:flex">
@@ -274,7 +274,7 @@ function UserMenu() {
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu"
         className="flex items-center gap-2 rounded-lg py-1 pr-2 pl-1 hover:bg-slate-100">
         <span className="grid size-8 place-items-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700">{initials}</span>
-        <span className="hidden max-w-40 truncate text-sm font-medium text-slate-700 sm:block">{user?.fullname}</span>
+        <span className="hidden max-w-40 truncate text-sm font-medium text-slate-700 lg:block">{user?.fullname}</span>
         <ChevronDown size={14} className="hidden text-slate-400 sm:block" />
       </button>
       {open && (

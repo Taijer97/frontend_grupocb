@@ -150,6 +150,7 @@ body {
   }
   table.rtable td::before {
     content: attr(data-label);
+    font-family: var(--font-sans);
     display: block;
     margin-bottom: 0.0625rem;
     font-size: 10px;
@@ -172,6 +173,27 @@ body {
   table.rtable td.rt-title { grid-column: 1 / -1; order: -1; padding-right: 2rem !important; font-size: 0.9375rem; }
   table.rtable td.rt-title::before { display: none; }
   table.rtable td input:not([type="checkbox"]) { width: 100%; margin-left: 0; text-align: left; }
+}
+
+/*
+ * Celular: campos a 16 px (con menos, iPhone acerca la pantalla al tocarlos), casillas más grandes
+ * y botones de ícono con un área cómoda para el dedo.
+ */
+@media (max-width: 639.98px) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }
+  input[type="checkbox"], input[type="radio"] { width: 1.125rem; height: 1.125rem; flex-shrink: 0; }
+}
+@layer components {
+  @media (max-width: 639.98px) {
+    :is(main, [role="dialog"]) :is(button, a).rounded:has(> svg) {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 2.25rem; min-height: 2.25rem;
+    }
+    /* Tarjetas de totales: dos por fila (con número impar, la primera ocupa todo el ancho) */
+    .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 0.5rem !important; }
+    .stat-grid > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+    .stat-grid > * { padding: 0.625rem 0.75rem; }
+  }
 }
 
 /* Documentos para imprimir (reporte de crédito) */
@@ -251,4 +273,50 @@ a:hover .brand-cb { animation: brand-cb .8s ease 1; }
   .brand-mark .shine { display: none; }
   a:hover .brand-mark { transform: none; }
   .brand-mark.busy .ring { animation-duration: 2.5s; }
+}
+
+/* Registro de contratos y ventas (RegisterProgress): la hoja se escribe y, al confirmar el servidor, recibe el sello */
+@keyframes cp-fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes cp-rise { from { opacity: 0; transform: translateY(16px) scale(.96) } to { opacity: 1; transform: none } }
+@keyframes cp-write { 0% { stroke-dashoffset: 1 } 22%, 88% { stroke-dashoffset: 0; opacity: 1 } 100% { stroke-dashoffset: 0; opacity: 0 } }
+@keyframes cp-pen {
+  0% { transform: translate(48px, 42px) } 11% { transform: translate(108px, 42px) }
+  15% { transform: translate(48px, 53px) } 26% { transform: translate(100px, 53px) }
+  30% { transform: translate(48px, 64px) } 41% { transform: translate(108px, 64px) }
+  45% { transform: translate(48px, 75px) } 54% { transform: translate(86px, 75px) }
+  60% { transform: translate(50px, 108px) } 66% { transform: translate(60px, 99px) } 72% { transform: translate(72px, 104px) }
+  82%, 90% { transform: translate(92px, 103px) } 100% { transform: translate(48px, 42px) }
+}
+@keyframes cp-stamp { 0% { opacity: 0; transform: scale(2.2) rotate(-24deg) } 60% { opacity: 1; transform: scale(.92) rotate(-8deg) } 100% { opacity: 1; transform: scale(1) rotate(-8deg) } }
+@keyframes cp-check { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+@keyframes cp-press { 40% { transform: translateY(3px) scale(.985) } }
+@keyframes cp-bar { from { transform: translateX(-110%) } to { transform: translateX(260%) } }
+.cp-back { animation: cp-fade .2s ease-out; }
+.cp-card { animation: cp-rise .35s cubic-bezier(.2, .9, .3, 1.15); }
+.cp-bar { animation: cp-bar 1.3s ease-in-out infinite; }
+.cp { overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.cp-paper { fill: var(--color-surface); stroke: var(--color-slate-300); stroke-width: 2; }
+.cp-sheet-back { fill: var(--color-slate-100); stroke: var(--color-slate-200); stroke-width: 2; }
+.cp-head { stroke: var(--color-brand-600); stroke-width: 5; }
+.cp-line, .cp-sign { stroke: var(--color-slate-400); stroke-width: 3.5; stroke-dasharray: 1; animation: cp-write 3s linear infinite both; }
+.cp-sign { stroke: var(--color-brand-600); stroke-width: 2; animation-delay: 1.8s; }
+.cp-rule { stroke: var(--color-slate-300); stroke-width: 1.5; }
+.cp-pen { fill: var(--color-brand-600); animation: cp-pen 3s linear infinite; transition: opacity .2s; }
+.cp-nib { fill: var(--color-slate-700); }
+.cp-stamp { opacity: 0; transform-origin: 112px 108px; }
+.cp-stamp circle { fill: var(--color-brand-600); stroke: var(--color-surface); stroke-width: 4; }
+.cp-stamp path { stroke: #fff; stroke-width: 5; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.cp-stamp.is-red circle { fill: #dc2626; }
+.cp-stamp.is-removal path { stroke-width: 3.5; }
+.cp.is-done .cp-line, .cp.is-done .cp-sign { animation: none; stroke-dashoffset: 0; }
+.cp.is-done .cp-pen { animation-play-state: paused; opacity: 0; }
+.cp.is-done .cp-sheet { transform-origin: 78px 126px; animation: cp-press .35s .15s ease-out; }
+.cp.is-done .cp-stamp { animation: cp-stamp .4s cubic-bezier(.3, 1.2, .5, 1) both; }
+.cp.is-done .cp-stamp path { animation: cp-check .3s .35s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .cp-back, .cp-card, .cp-line, .cp-sign, .cp-pen, .cp.is-done .cp-sheet, .cp.is-done .cp-stamp, .cp.is-done .cp-stamp path { animation: none; }
+  .cp-line, .cp-sign, .cp-stamp path { stroke-dashoffset: 0; }
+  .cp-pen { opacity: 0; }
+  .cp.is-done .cp-stamp { opacity: 1; }
+  .cp-bar { animation-duration: 4s; }
 }

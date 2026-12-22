@@ -1,10 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, X } from 'lucide-react'
 import { useState } from 'react'
+import RegisterProgress from '../../components/RegisterProgress'
 import { Button, EmptyRow, ErrorBox, Field, Input, Modal, PageHeader, Pager } from '../../components/ui'
 import { api } from '../../lib/api'
 import { fmtDate, fmtDateTime, money } from '../../lib/format'
 import { UI, useCan } from '../../lib/permissions'
+import { useStamped } from '../../lib/registerProgress'
 import { toast } from '../../lib/toast'
 import type { ApiList, DeletedRecord, DeletionRequest, DeletionStatus } from '../../lib/types'
 
@@ -72,7 +74,7 @@ function Requests({ status }: { status: 'PENDING' | 'DONE' }) {
       <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
         <label htmlFor="req-kind" className="text-slate-500">Mostrar</label>
         <select id="req-kind" value={kind} onChange={(e) => { setKind(e.target.value as typeof kind); setPage(1) }}
-          className="rounded-md border border-slate-300 bg-surface px-2 py-1">
+          className="rounded-md border border-slate-300 bg-surface px-2 py-1 max-sm:h-10">
           <option value="all">Todos</option><option value="credit">Contratos</option><option value="ploan">Préstamos personales</option><option value="buy">Compras</option>
         </select>
         {pendingTab && !canDecide && <span className="text-slate-500">Tu rol puede ver las solicitudes, pero no aprobarlas.</span>}
@@ -137,24 +139,31 @@ function DecisionDialog({ req, action, onClose }: { req: DeletionRequest; action
   const approve = action === 'approve'
   const isCredit = req.entity_type === 'credit'
   const isLoan = req.entity_type === 'ploan'
-  const decide = useMutation({
-    mutationFn: () => api(`/admin/deletion-requests/${req.id}/${action}`, { method: 'POST', body: { note: note.trim() || null } }),
-    onSuccess: () => {
-      toast.success(approve ? `${req.document} ${isCredit || isLoan ? 'eliminado' : 'anulada'}` : 'Solicitud rechazada',
-        approve ? (isLoan ? 'Ya no figura en préstamos ni en Procesar pagos' : 'El stock fue actualizado') : `${req.document} queda como estaba`)
-      for (const k of ['admin', 'credits', 'credit', 'sales', 'stock', 'units', 'refinanceable', 'buys', 'buy', 'ploans']) qc.invalidateQueries({ queryKey: [k] })
-      onClose()
-    },
+  const send = () => api(`/admin/deletion-requests/${req.id}/${action}`, { method: 'POST', body: { note: note.trim() || null } })
+  const refresh = () => {
+    for (const k of ['admin', 'credits', 'credit', 'sales', 'stock', 'units', 'refinanceable', 'buys', 'buy', 'ploans']) qc.invalidateQueries({ queryKey: [k] })
+  }
+  // Aprobar muestra la animación en lugar de la ventana; rechazar no cambia nada del registro y solo avisa
+  const accept = useStamped(send, refresh, onClose)
+  const refuse = useMutation({
+    mutationFn: send,
+    onSuccess: () => { toast.success('Solicitud rechazada', `${req.document} queda como estaba`); refresh(); onClose() },
   })
+  if (accept.showing) {
+    return <RegisterProgress done={accept.done} what={isLoan ? 'eliminar préstamo' : isCredit ? 'eliminar contrato' : 'anular compra'}
+      code={req.document} customer={req.party || '—'} details={[money(req.amount), `pedida por ${req.requested_by_name || '—'}`]}
+      saving={isLoan ? 'Retirando el préstamo y su cronograma' : isCredit ? 'Devolviendo los productos al stock' : 'Descontando el stock ingresado'}
+      opening={isLoan ? 'Ya no figura en préstamos ni en Procesar pagos' : 'El stock fue actualizado'} />
+  }
   const ok = approve || note.trim().length >= 3
   return (
     <Modal open title={`${approve ? 'Aprobar' : 'Rechazar'} solicitud · ${req.document}`} onClose={onClose}
       footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button>
-        <Button variant={approve ? 'danger' : 'primary'} disabled={!ok || decide.isPending} onClick={() => decide.mutate()}>
+        <Button variant={approve ? 'danger' : 'primary'} disabled={!ok || refuse.isPending} onClick={() => (approve ? accept.run() : refuse.mutate())}>
           {approve ? (isCredit || isLoan ? 'Aprobar y eliminar' : 'Aprobar y anular') : 'Rechazar solicitud'}
         </Button></>}>
       <div className="space-y-3 text-sm">
-        <ErrorBox error={decide.error} />
+        <ErrorBox error={accept.error ?? refuse.error} />
         <p><strong>{req.party || '—'}</strong> · {money(req.amount)} · pedida por {req.requested_by_name || '—'}: «{req.reason}»</p>
         {approve ? (
           isLoan ? (
@@ -203,7 +212,7 @@ function Deleted() {
       <div className="mb-3 inline-flex rounded-lg border border-slate-200 bg-surface p-0.5 text-sm" role="tablist">
         {KINDS.map((k) => (
           <button key={k.key} role="tab" aria-selected={kind === k.key} onClick={() => { setKind(k.key); setPage(1) }}
-            className={`rounded-md px-3 py-1.5 ${kind === k.key ? 'bg-slate-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{k.label}</button>
+            className={`rounded-md px-3 py-1.5 ${kind === k.key ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{k.label}</button>
         ))}
       </div>
       <ErrorBox error={list.error} />

@@ -63,13 +63,13 @@ export default function FormFooter({ problems, busy, label, busyLabel = 'Registr
   return (
     <div ref={ref}
       className="sticky -bottom-4 z-10 -mx-4 mt-4 -mb-4 md:-bottom-6 lg:-bottom-8 flex flex-wrap items-center gap-3 border-t border-slate-200 bg-surface/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.04)] backdrop-blur md:-mx-6 md:-mb-6 md:px-6 lg:-mx-8 lg:-mb-8 lg:px-8">
-      <div className="min-w-0 flex-1 text-sm max-sm:basis-full">
+      <div className={`min-w-0 flex-1 text-sm ${summary || open ? 'max-sm:basis-full' : ''}`}>
         {ok ? (
           <span className="flex items-center gap-1.5 text-brand-700"><CheckCircle2 size={16} /> Listo para registrar</span>
         ) : (
           <>
             <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
-              className="flex w-full min-w-0 items-center gap-1.5 text-left text-amber-700" title={problems.join('\n')}>
+              className="flex w-full min-w-0 items-center gap-1.5 text-left text-amber-700 max-sm:py-1.5" title={problems.join('\n')}>
               <AlertCircle size={16} className="shrink-0" />
               <span className="truncate">{problems[0]}</span>
               {problems.length > 1 && <span className="shrink-0 rounded-full bg-amber-100 px-1.5 text-xs dark:bg-amber-500/20">+{problems.length - 1}</span>}

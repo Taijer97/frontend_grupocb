@@ -106,7 +106,7 @@ export default function AdminPermissions() {
                     {ACTIONS.map((a) => {
                       const all = ids.every((id) => get(id)[a.key])
                       return (
-                        <th key={a.key} className="w-24 px-2 py-2 text-center text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                        <th key={a.key} className="w-24 px-2 py-2 text-center text-[11px] font-semibold tracking-wide max-sm:w-[3.6rem] max-sm:px-0.5 max-sm:text-[9.5px] max-sm:tracking-normal text-slate-500 uppercase">
                           <label className="flex cursor-pointer flex-col items-center gap-1" title={`${a.label}: todo el módulo`}>
                             {a.label}
                             <input type="checkbox" className="accent-brand-600" disabled={!editable} checked={all}
@@ -138,11 +138,11 @@ function PermLine({ screen, depth, row, editable, onChange, note }: {
 }) {
   return (
     <tr className="border-t border-slate-100 hover:bg-slate-50">
-      <td className="px-3 py-1.5" style={{ paddingLeft: 12 + depth * 18 }}>
+      <td className="px-3 py-1.5 max-sm:py-2.5 max-sm:pr-1" style={{ paddingLeft: 12 + depth * 12 }}>
         {note ? <span className="text-slate-500">{note}</span> : screen.name}
       </td>
       {ACTIONS.map((a) => (
-        <td key={a.key} className="px-2 py-1.5 text-center">
+        <td key={a.key} className="px-2 py-1.5 text-center max-sm:px-0.5">
           <input type="checkbox" className="accent-brand-600" disabled={!editable} checked={row[a.key]}
             onChange={(e) => onChange(a.key, e.target.checked)} aria-label={`${a.label} en ${screen.name}`} />
         </td>

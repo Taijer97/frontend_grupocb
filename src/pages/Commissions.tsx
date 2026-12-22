@@ -63,14 +63,14 @@ export default function Commissions() {
       <PageHeader title="Reporte de ventas y comisiones" subtitle="Comisión sobre lo comisionable: monto del crédito menos la deuda refinanciada que trae."
         actions={<Link to="/comisiones/porcentajes"><Button variant="secondary"><Settings2 size={15} /> Porcentajes</Button></Link>} />
 
-      <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_auto_auto_auto]">
+      <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_auto_auto_auto]">
         <Select value={worker || ''} onChange={(e) => set('participantId', e.target.value)} aria-label="Vendedor">
           <option value="">Todos los vendedores (resumen)</option>
           {workers.data?.map((w) => <option key={w.id} value={w.id}>{w.name}{w.active ? '' : ' (inactivo)'}</option>)}
         </Select>
         <Input type="date" value={start} onChange={(e) => set('startDate', e.target.value)} aria-label="Desde" title="Desde" />
         <Input type="date" value={end} onChange={(e) => set('endDate', e.target.value)} aria-label="Hasta" title="Hasta" />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" disabled={!worker || !st.data?.items.length} onClick={download} title="Excel"><Download size={15} /> Excel</Button>
           <Button disabled={!worker || !st.data?.items.length} title="Constancia para entregar al colaborador"
             onClick={() => window.open(`/comisiones/${worker}/constancia?startDate=${start}&endDate=${end}`, '_blank')}><FileText size={15} /> Constancia PDF</Button>
@@ -81,7 +81,7 @@ export default function Commissions() {
 
       {!worker ? (
         <>
-          <div className="mb-4 grid gap-3 sm:grid-cols-3">
+          <div className="mb-4 stat-grid grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Stat label="Créditos del periodo" value={String(totals.credits)} />
             <Stat label="Monto vendido" value={money(totals.amount)} />
             <Stat label="Comisiones" value={money(totals.com)} strong />
@@ -112,7 +112,7 @@ export default function Commissions() {
         <>
           <button type="button" onClick={() => set('participantId', '')} className="mb-3 inline-flex items-center gap-1 text-sm text-brand-700 hover:underline"><ArrowLeft size={15} /> Todos los vendedores</button>
           {st.data && (
-            <div className="mb-4 grid gap-3 sm:grid-cols-4">
+            <div className="mb-4 stat-grid grid grid-cols-1 gap-3 sm:grid-cols-4">
               <Stat label="Créditos" value={String(st.data.items.length)} />
               <Stat label="Monto" value={money(st.data.total_amount)} />
               <Stat label="Comisionable" value={money(st.data.total_commissionable)} />

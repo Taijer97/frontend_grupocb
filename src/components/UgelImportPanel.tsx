@@ -32,7 +32,7 @@ export default function UgelImportPanel({ data: d }: { data: UgelImport }) {
         </div>
         <Button type="button" variant="secondary" onClick={() => setOpen(true)}><ListChecks size={15} /> Ver detalle{issues ? ` (${issues} por revisar)` : ''}</Button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="stat-grid grid grid-cols-1 gap-3 sm:grid-cols-4">
         <Box label="Registros del archivo" value={d.file_count.toLocaleString('es-PE')} hint={d.declared_count !== null ? `el reporte declara ${d.declared_count}` : undefined} warn={countMismatch} />
         <Box label="Descontado por la UGEL" value={money(d.file_total)} />
         <Box label="Aplicado a cuotas" value={money(d.allocated_total)} strong />
@@ -61,7 +61,7 @@ export default function UgelImportPanel({ data: d }: { data: UgelImport }) {
           </p>
         )}
         <div className="max-h-[60vh] overflow-auto rounded-lg border border-slate-200">
-          <table className="w-full text-sm">
+          <table className="rtable w-full text-sm">
             <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
               <tr><th className="px-3 py-2">Socio en el archivo</th><th className="px-3 py-2">Estado</th><th className="px-3 py-2 text-right">Descontado</th><th className="px-3 py-2 text-right">Aplicado</th><th className="px-3 py-2 text-right">Sin aplicar</th></tr>
             </thead>

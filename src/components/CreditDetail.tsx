@@ -1,13 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileCheck2, FileText, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { fmtDate, htmlToText, money } from '../lib/format'
 import { UI, useCan } from '../lib/permissions'
-import { toast } from '../lib/toast'
+import { useStamped } from '../lib/registerProgress'
 import type { ApiResponse, Credit, CreditStatus, SaleLine } from '../lib/types'
 import PendingDeletion from './PendingDeletion'
+import RegisterProgress from './RegisterProgress'
 import { Button, ErrorBox, Field, Input, Modal } from './ui'
 
 export function CreditStatusBadge({ status, overdue }: { status: CreditStatus; overdue: number }) {
@@ -97,7 +98,7 @@ export default function CreditDetail({ id, onClose, onOpen }: { id: number; onCl
               <span className="text-xs text-sky-700">Su saldo pasó al <button type="button" className="underline" onClick={() => onOpen(c.refinanced_into!)}>crédito #{c.refinanced_into}</button></span>
             )}
             {c.refinances.length > 0 && (
-              <span className="text-xs text-sky-700">Refinancia {c.refinances.map((r) => <button key={r} type="button" className="mr-1 underline" onClick={() => onOpen(r)}>#{r}</button>)}</span>
+              <span className="text-xs text-sky-700">Refinancia {c.refinances.map((r) => <button key={r} type="button" className="mr-1 underline max-sm:px-1.5 max-sm:py-2" onClick={() => onOpen(r)}>#{r}</button>)}</span>
             )}
           </div>
 
@@ -124,25 +125,31 @@ export default function CreditDetail({ id, onClose, onOpen }: { id: number; onCl
           <div className="flex gap-1 border-b border-slate-200">
             {([['cuotas', `Cronograma (${c.installments.length})`], ['pagos', `Pagos (${c.payments.length})`], ['productos', `Productos (${c.lines.length})`]] as const).map(([k, label]) => (
               <button key={k} type="button" onClick={() => setTab(k)}
-                className={`-mb-px border-b-2 px-3 py-1.5 text-sm ${tab === k ? 'border-brand-600 font-medium text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>{label}</button>
+                className={`-mb-px border-b-2 px-3 py-1.5 text-sm max-sm:flex-auto max-sm:px-1 max-sm:whitespace-nowrap max-sm:py-2.5 max-sm:text-[13px] ${tab === k ? 'border-brand-600 font-medium text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>{label}</button>
             ))}
           </div>
 
           {tab === 'cuotas' && (
             <div className="max-h-80 overflow-y-auto rounded-md border border-slate-200">
-              <table className="w-full">
+              <table className="w-full max-sm:text-xs [&_td]:max-sm:px-1.5 [&_td]:max-sm:py-1.5 [&_th]:max-sm:px-1.5 [&_th]:max-sm:text-[10px]">
                 <thead className="sticky top-0 bg-slate-50 text-left text-xs uppercase text-slate-500">
-                  <tr><th className="px-2 py-1.5">Nº</th><th className="px-2 py-1.5">Vence</th><th className="px-2 py-1.5 text-right">Cuota</th><th className="px-2 py-1.5 text-right">Pagado</th><th className="px-2 py-1.5 text-right">Saldo</th><th className="px-2 py-1.5" /></tr>
+                  <tr><th className="px-2 py-1.5">Nº</th><th className="px-2 py-1.5">Vence</th><th className="px-2 py-1.5 text-right">Cuota</th><th className="px-2 py-1.5 text-right">Pagado</th><th className="px-2 py-1.5 text-right">Saldo</th><th className="px-2 py-1.5 max-sm:hidden" /></tr>
                 </thead>
                 <tbody>
                   {c.installments.map((i) => (
                     <tr key={i.id} className={`border-t border-slate-100 ${i.overdue ? 'bg-red-50/60' : ''}`}>
                       <td className="px-2 py-1 tabular-nums">{i.num}</td>
-                      <td className="px-2 py-1 whitespace-nowrap">{fmtDate(i.date)}</td>
+                      <td className="px-2 py-1 whitespace-nowrap">{fmtDate(i.date)}
+                        {(i.additional || i.closed || i.overdue) && (
+                          <div className="text-[10px] text-slate-500 sm:hidden">
+                            {[i.additional && 'adicional', i.closed ? 'cerrada' : i.overdue && 'vencida'].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
+                      </td>
                       <td className="px-2 py-1 text-right tabular-nums">{money(i.amount)}</td>
                       <td className="px-2 py-1 text-right tabular-nums">{Number(i.paid_amount) ? money(i.paid_amount) : '—'}</td>
                       <td className={`px-2 py-1 text-right tabular-nums ${i.overdue ? 'font-medium text-red-700' : ''}`}>{Number(i.debt) ? money(i.debt) : '—'}</td>
-                      <td className="px-2 py-1 text-xs whitespace-nowrap text-slate-500">
+                      <td className="px-2 py-1 text-xs whitespace-nowrap text-slate-500 max-sm:hidden">
                         {i.additional && <span className="mr-1 rounded bg-slate-100 px-1">adicional</span>}
                         {i.closed ? 'cerrada' : i.overdue ? <span className="text-red-700">vencida</span> : ''}
                       </td>
@@ -156,18 +163,18 @@ export default function CreditDetail({ id, onClose, onOpen }: { id: number; onCl
           {tab === 'pagos' && (
             c.payments.length === 0 ? <p className="py-4 text-center text-slate-500">Sin pagos registrados.</p> : (
               <div className="max-h-80 overflow-y-auto rounded-md border border-slate-200">
-                <table className="w-full">
+                <table className="w-full max-sm:text-xs [&_td]:max-sm:px-1.5 [&_td]:max-sm:py-1.5 [&_th]:max-sm:px-1.5 [&_th]:max-sm:text-[10px]">
                   <thead className="sticky top-0 bg-slate-50 text-left text-xs uppercase text-slate-500">
-                    <tr><th className="px-2 py-1.5">Fecha</th><th className="px-2 py-1.5">Cuota</th><th className="px-2 py-1.5">Forma</th><th className="px-2 py-1.5 text-right">Monto</th><th className="px-2 py-1.5">Nota</th></tr>
+                    <tr><th className="px-2 py-1.5">Fecha</th><th className="px-2 py-1.5">Cuota</th><th className="px-2 py-1.5">Forma</th><th className="px-2 py-1.5 text-right">Monto</th><th className="px-2 py-1.5 max-sm:hidden">Nota</th></tr>
                   </thead>
                   <tbody>
                     {c.payments.map((p) => (
                       <tr key={p.id} className="border-t border-slate-100">
                         <td className="px-2 py-1 whitespace-nowrap">{fmtDate(p.date)}</td>
                         <td className="px-2 py-1">{p.installment_num ?? 'Inicial'}</td>
-                        <td className="px-2 py-1 text-xs">{p.method}</td>
+                        <td className="px-2 py-1 text-xs">{p.method}{p.note && <div className="text-[10px] break-words text-slate-500 sm:hidden">{htmlToText(p.note)}</div>}</td>
                         <td className="px-2 py-1 text-right tabular-nums">{money(p.amount)}</td>
-                        <td className="px-2 py-1 text-xs text-slate-500">{htmlToText(p.note)}</td>
+                        <td className="px-2 py-1 text-xs text-slate-500 max-sm:hidden">{htmlToText(p.note)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -188,18 +195,18 @@ export default function CreditDetail({ id, onClose, onOpen }: { id: number; onCl
 function DeleteContractDialog({ credit, onClose }: { credit: Credit; onClose: () => void }) {
   const qc = useQueryClient()
   const [reason, setReason] = useState('')
-  const del = useMutation({
-    mutationFn: () => api(`/credits/${credit.id}/delete`, { method: 'POST', body: { reason: reason.trim() } }),
-    onSuccess: () => {
-      toast.success('Solicitud enviada', `Un administrador debe aprobar la eliminación del contrato ${credit.contract}`)
-      for (const k of ['credit', 'admin']) qc.invalidateQueries({ queryKey: [k] })
-      onClose()
-    },
-  })
+  const del = useStamped(() => api(`/credits/${credit.id}/delete`, { method: 'POST', body: { reason: reason.trim() } }), () => {
+    for (const k of ['credit', 'admin']) qc.invalidateQueries({ queryKey: [k] })
+  }, onClose)
+  if (del.showing) {
+    return <RegisterProgress done={del.done} what="solicitud" code={`Contrato ${credit.contract}`} customer={credit.cus_name}
+      details={['Eliminar contrato', money(credit.amount)]}
+      saving="Avisando a los administradores" opening="Un administrador debe aprobarla; mientras tanto sigue igual" />
+  }
   return (
     <Modal open title={`Solicitar eliminación del contrato ${credit.contract}`} onClose={onClose}
       footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button>
-        <Button variant="danger" disabled={reason.trim().length < 3 || del.isPending} onClick={() => del.mutate()}>Enviar solicitud</Button></>}>
+        <Button variant="danger" disabled={reason.trim().length < 3} onClick={del.run}>Enviar solicitud</Button></>}>
       <div className="space-y-3 text-sm">
         <ErrorBox error={del.error} />
         <p>La solicitud queda <strong>pendiente</strong> hasta que un administrador la apruebe o rechace en Registros eliminados.
