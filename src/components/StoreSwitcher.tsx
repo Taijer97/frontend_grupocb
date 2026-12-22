@@ -37,7 +37,7 @@ export default function StoreSwitcher() {
     )
   }
   return (
-    <label className="relative flex items-center" title="Tienda con la que trabajas: solo ves su stock, ventas y créditos">
+    <label className="relative flex items-center" title="Tienda con la que trabajas: solo ves su stock y sus ventas (los créditos se ven de todas las sedes)">
       <Store size={14} className="pointer-events-none absolute left-2.5 text-brand-600" />
       <select value={d.active ?? ''} disabled={set.isPending} aria-label="Tienda"
         onChange={(e) => set.mutate(e.target.value === '' ? null : Number(e.target.value))}

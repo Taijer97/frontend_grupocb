@@ -60,7 +60,7 @@ function withFixedFirst(totalCents: number, fixedCents: number, first: string, r
   return tail.length ? [{ date: first, amount: fromCents(fixedCents) }, ...tail] : []
 }
 
-/** Solo dígitos; al salir del campo se completa con ceros a la izquierda (serie 001, número 000123). */
+/** Solo dígitos; al salir del campo se completa con ceros a la izquierda (serie 004, número 000123). */
 const digits = (v: string) => v.replace(/\D/g, '')
 const pad = (v: string, n: number) => (v ? v.padStart(n, '0').slice(-n) : v)
 
@@ -75,7 +75,7 @@ export default function NewContract() {
   const locations = useLocations()
 
   const [storeId, setStoreId] = useState('')
-  const [series, setSeries] = useState('001')
+  const [series, setSeries] = useState('')
   const [num, setNum] = useState('')
   const [date, setDate] = useState(today)
   const [salesmanId, setSalesmanId] = useState(user ? String(user.id) : '')
@@ -88,7 +88,8 @@ export default function NewContract() {
   const [minusOne, setMinusOne] = useState<Record<number, boolean>>({}) // crédito → su cuota en proceso va como 1.ª cuota
   const [lines, setLines] = useState<Line[]>([])
   const [nextKey, setNextKey] = useState(1)
-  const [mode, setMode] = useState<'count' | 'amount'>('count') // cómo se arma el cronograma
+  // cómo se arma el cronograma: nº de cuotas, monto de cuota, o la cuota vigente de los créditos que se refinancian
+  const [mode, setMode] = useState<'count' | 'amount' | 'current'>('count')
   const [count, setCount] = useState('12')
   const [each, setEach] = useState('')
   const [first, setFirst] = useState(() => addMonths(today(), 1))
@@ -106,14 +107,17 @@ export default function NewContract() {
   const refinCents = Object.values(refin).reduce((s, v) => s + cents(v), 0)
   const amountCents = linesCents + refinCents
   const remainingCents = amountCents - cents(downpayment)
-  const eachCents = cents(each)
+  // Cuota vigente: lo que el socio ya paga cada mes por los créditos que se refinancian (sigue pagando lo mismo)
+  const refinanced = (refinanceable.data ?? []).filter((r) => r.id in refin)
+  const currentCents = refinanced.reduce((s, r) => s + cents(r.installment_amount ?? '0'), 0)
+  const eachCents = mode === 'current' ? currentCents : cents(each)
   // Cuotas en proceso de los créditos que se refinancian: juntas forman la 1.ª cuota del nuevo contrato
   const fixedFirstCents = (refinanceable.data ?? []).reduce(
     (s, r) => s + (r.id in refin && minusOne[r.id] && r.next_installment_debt ? cents(r.next_installment_debt) : 0), 0)
   const restCents = remainingCents - fixedFirstCents
   const neededCount = eachCents > 0 && restCents > 0 ? Math.ceil(restCents / eachCents) + (fixedFirstCents > 0 ? 1 : 0) : 0
   const auto = useMemo(
-    () => withFixedFirst(remainingCents, fixedFirstCents, first, (total, from) => (mode === 'amount'
+    () => withFixedFirst(remainingCents, fixedFirstCents, first, (total, from) => (mode !== 'count'
       ? scheduleByAmount(total, eachCents, from)
       : schedule(total, Number(count) - (fixedFirstCents > 0 ? 1 : 0), from))),
     [mode, remainingCents, fixedFirstCents, eachCents, count, first],
@@ -164,9 +168,11 @@ export default function NewContract() {
     remainingCents <= 0 && amountCents > 0 && 'La cuota inicial debe ser menor que el monto',
     rows.length > 0 && rowsCents !== remainingCents && `Las cuotas suman ${money(fromCents(rowsCents))} y deben sumar ${money(fromCents(remainingCents))}`,
     mode === 'amount' && remainingCents > 0 && eachCents <= 0 && 'Indica el monto de cada cuota',
+    mode === 'current' && refinanced.length === 0 && 'Para usar la cuota vigente marca al menos un crédito a refinanciar',
+    mode === 'current' && refinanced.length > 0 && currentCents <= 0 && 'Los créditos que se refinancian no tienen una cuota registrada',
     fixedFirstCents > 0 && restCents <= 0 && 'La cuota en proceso no puede ser todo el monto a financiar',
     fixedFirstCents > 0 && mode === 'count' && Number(count) < 2 && 'Con la cuota en proceso como 1.ª cuota hacen falta al menos 2 cuotas',
-    mode === 'amount' && neededCount > MAX_INSTALLMENTS && `Con ese monto salen ${neededCount} cuotas; el máximo es ${MAX_INSTALLMENTS}`,
+    mode !== 'count' && neededCount > MAX_INSTALLMENTS && `Con ese monto salen ${neededCount} cuotas; el máximo es ${MAX_INSTALLMENTS}`,
     !datesOk && 'Las fechas de las cuotas deben ir en orden y no ser anteriores al contrato',
   ].filter(Boolean) as string[]
 
@@ -186,7 +192,7 @@ export default function NewContract() {
           </Field>
           <Field label="Serie *">
             <Input inputMode="numeric" maxLength={3} required pattern="(?!0+$)[0-9]{1,3}" title="Serie de 3 dígitos, distinta de 000"
-              value={series} onChange={(e) => setSeries(digits(e.target.value))} onBlur={() => setSeries((v) => pad(v, 3))} />
+              value={series} onChange={(e) => setSeries(digits(e.target.value))} onBlur={() => setSeries((v) => pad(v, 3))} placeholder="000" />
           </Field>
           <Field label="Número *">
             <Input inputMode="numeric" maxLength={6} required pattern="(?!0+$)[0-9]{1,6}" title="Número de 6 dígitos, distinto de 000000"
@@ -322,22 +328,30 @@ export default function NewContract() {
               <Input type="number" step="0.01" min="0" value={downpayment} onChange={(e) => setDownpayment(e.target.value)} />
             </Field>
             <dl className="text-sm"><Total label="A financiar" value={remainingCents} strong /></dl>
-            <div className="grid grid-cols-2 rounded-md border border-slate-200 p-0.5 text-sm" role="radiogroup" aria-label="Calcular cuotas por">
-              {([['count', 'Por nº de cuotas'], ['amount', 'Por monto de cuota']] as const).map(([v, label]) => (
-                <button key={v} type="button" role="radio" aria-checked={mode === v}
-                  className={`rounded px-2 py-1 ${mode === v ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+            <div className="grid grid-cols-3 rounded-md border border-slate-200 p-0.5 text-sm" role="radiogroup" aria-label="Calcular cuotas por">
+              {([['count', 'Nº de cuotas', 'Repartir el monto en un número de cuotas'], ['amount', 'Monto de cuota', 'Indicar cuánto paga cada mes'],
+                ['current', 'Cuota vigente', 'La cuota que ya paga por los créditos que se refinancian']] as const).map(([v, label, hint]) => (
+                <button key={v} type="button" role="radio" aria-checked={mode === v} title={hint}
+                  className={`rounded px-1 py-1 leading-tight ${mode === v ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                   onClick={() => { setMode(v); setEdited(null) }}>{label}</button>
               ))}
             </div>
             <div className="grid grid-cols-2 gap-3">
               {mode === 'count' ? (
                 <Field label="Nº de cuotas"><Input type="number" min={1} max={MAX_INSTALLMENTS} value={count} onChange={(e) => { setCount(e.target.value); setEdited(null) }} /></Field>
+              ) : mode === 'current' ? (
+                <Field label="Cuota vigente"><Input readOnly tabIndex={-1} className="bg-slate-50 tabular-nums" value={currentCents > 0 ? fromCents(currentCents) : ''} placeholder="Marca un crédito a refinanciar" /></Field>
               ) : (
                 <Field label="Monto de cuota"><Input type="number" step="0.01" min="0.01" value={each} onChange={(e) => { setEach(e.target.value); setEdited(null) }} placeholder="0.00" /></Field>
               )}
               <Field label="1.ª cuota"><Input type="date" value={first} onChange={(e) => { setFirst(e.target.value); setEdited(null) }} /></Field>
             </div>
-            {mode === 'amount' && neededCount > 0 && neededCount <= MAX_INSTALLMENTS && remainingCents > 0 && (
+            {mode === 'current' && refinanced.length > 0 && (
+              <p className="text-xs text-slate-500">
+                Cuota de {refinanced.map((r) => `${r.contract} (${money(r.installment_amount ?? 0)})`).join(' + ')}
+              </p>
+            )}
+            {mode !== 'count' && neededCount > 0 && neededCount <= MAX_INSTALLMENTS && remainingCents > 0 && (
               <p className="text-xs text-slate-500">
                 {neededCount} {neededCount === 1 ? 'cuota' : 'cuotas'}
                 {fixedFirstCents > 0 && <> · la 1.ª de {money(fromCents(fixedFirstCents))}</>}
@@ -345,7 +359,7 @@ export default function NewContract() {
               </p>
             )}
             {edited && (
-              <Button type="button" variant="secondary" onClick={() => setEdited(null)}><RefreshCw size={14} /> {mode === 'amount' ? 'Recalcular cuotas' : 'Repartir en partes iguales'}</Button>
+              <Button type="button" variant="secondary" onClick={() => setEdited(null)}><RefreshCw size={14} /> {mode !== 'count' ? 'Recalcular cuotas' : 'Repartir en partes iguales'}</Button>
             )}
           </div>
           <div className="sm:max-h-96 sm:overflow-y-auto">
@@ -377,6 +391,11 @@ export default function NewContract() {
 
       <FormFooter problems={rows.length === 0 && problems.length === 0 ? ['Define el cronograma de cuotas'] : problems}
         busy={save.isPending} label="Registrar contrato" dirty={customer !== null || lines.length > 0}
+        details={[
+          ['Contrato', `${pad(series, 3) || '—'}-${pad(num, 6) || '—'}`],
+          ['Socio', customer?.name ?? '—'],
+          ['Cuotas', rows.length ? `${rows.length} · 1.ª ${fmtDate(rows[0].date)} de ${money(rows[0].amount)}` : '—'],
+        ]}
         summary={amountCents > 0 && <>Monto <b className="ml-1 text-base tabular-nums">{money(fromCents(amountCents))}</b></>} />
     </form>
   )

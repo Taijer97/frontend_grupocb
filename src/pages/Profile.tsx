@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Building2, Check, Eye, EyeOff, KeyRound, ShieldCheck, UserRound } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Button, ErrorBox, Field, Input, PageHeader } from '../components/ui'
-import { api } from '../lib/api'
+import { api, tokenStore } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { fmtDate } from '../lib/format'
 import { toast } from '../lib/toast'
@@ -146,8 +146,9 @@ function PasswordForm() {
   const mismatch = confirm !== '' && next !== confirm
   const tooShort = next !== '' && next.length < 6
   const save = useMutation({
-    mutationFn: () => api('/auth/password', { method: 'PUT', body: { current, new: next } }),
-    onSuccess: () => {
+    mutationFn: () => api<{ data: { access_token: string } | null }>('/auth/password', { method: 'PUT', body: { current, new: next } }),
+    onSuccess: (r) => {
+      if (r.data?.access_token) tokenStore.set(r.data.access_token)
       toast.success('Contraseña cambiada', 'Úsala la próxima vez que inicies sesión.')
       setCurrent(''); setNext(''); setConfirm('')
     },

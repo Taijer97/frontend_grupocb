@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileText, Trash2 } from 'lucide-react'
+import { FileCheck2, FileText, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -65,6 +65,9 @@ export default function CreditDetail({ id, onClose, onOpen }: { id: number; onCl
       footer={<>
         {c && !c.pending_deletion && can([UI.creditos], 'delete') && (
           <Button variant="secondary" className="mr-auto !text-red-600" onClick={() => setDeleting(true)}><Trash2 size={16} /> Solicitar eliminación</Button>
+        )}
+        {c?.status === 'PAID' && (
+          <Link to={`/creditos/${id}/no-adeudo`}><Button variant="secondary"><FileCheck2 size={16} /> Carta de no adeudo</Button></Link>
         )}
         <Link to={`/creditos/${id}/reporte`}><Button variant="secondary"><FileText size={16} /> Reporte / PDF</Button></Link>
         <Button variant="secondary" onClick={onClose}>Cerrar</Button>

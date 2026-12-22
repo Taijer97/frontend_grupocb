@@ -7,6 +7,8 @@ import { api } from '../lib/api'
 import { COMPANY } from '../lib/company'
 import { fmtDate, money, MONTHS } from '../lib/format'
 import type { ApiResponse, Credit, Installment } from '../lib/types'
+import PrintFrame from '../components/PrintFrame'
+import Watermark from '../components/Watermark'
 
 /*
  * Reporte de crédito para imprimir o guardar como PDF (Ctrl+P). Reemplaza al «Reporte de crédito» del
@@ -91,7 +93,7 @@ export default function CreditReport() {
   const navigate = useNavigate()
   useLightTheme()
   const q = useQuery({ queryKey: ['credit', Number(id)], queryFn: () => api<ApiResponse<Credit>>(`/credits/${id}`).then((r) => r.data) })
-  const [show, setShow] = useState({ products: true, calendar: true, schedule: true, payments: true })
+  const [show, setShow] = useState({ products: true, calendar: true, schedule: false, payments: false })
   const [printedAt] = useState(() => new Date())
   const [opts, setOpts] = useState(false) // en celular las casillas de secciones van plegadas
   const c = q.data
@@ -120,7 +122,7 @@ export default function CreditReport() {
             Secciones <ChevronDown size={15} className={opts ? 'rotate-180' : ''} />
           </button>
           <div className={`${opts ? 'flex' : 'hidden'} order-last w-full flex-wrap items-center gap-x-4 gap-y-2 pb-1 text-sm text-slate-600 sm:order-none sm:flex sm:w-auto sm:flex-1 sm:pb-0`}>
-            {([['schedule', 'Cronograma'], ['calendar', 'Calendario'], ['payments', 'Pagos'], ['products', 'Productos']] as const).map(([k, label]) => (
+            {([['products', 'Productos'], ['calendar', 'Calendario'], ['schedule', 'Cronograma'], ['payments', 'Movimientos']] as const).map(([k, label]) => (
               <label key={k} className="inline-flex items-center gap-1.5">
                 <input type="checkbox" className="accent-brand-600" checked={show[k]} onChange={(e) => setShow((s) => ({ ...s, [k]: e.target.checked }))} />
                 {label}
@@ -137,7 +139,9 @@ export default function CreditReport() {
       <div className="mx-auto max-w-[210mm] p-3 sm:p-6 print:max-w-none print:p-0">
         <ErrorBox error={q.error} />
         {!c || !data ? <p className="p-8 text-center text-sm text-slate-500">{q.isPending ? 'Cargando…' : ''}</p> : (
-          <article className="report rounded-lg bg-white p-5 text-[12px] leading-snug shadow-card sm:p-8 print:rounded-none print:p-0 print:shadow-none">
+          <PrintFrame>
+          <article className="report relative rounded-lg bg-white p-5 text-[12px] leading-snug shadow-card sm:p-8 print:rounded-none print:p-0 print:shadow-none">
+            <Watermark page />
             {/* Encabezado */}
             <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-brand-700 pb-3 sm:flex-nowrap print:flex-nowrap">
               <div className="flex items-center gap-3">
@@ -362,6 +366,7 @@ export default function CreditReport() {
               <span>Montos en soles. «Pagado» no incluye la cuota inicial.</span>
             </footer>
           </article>
+          </PrintFrame>
         )}
         <p className="no-print mt-3 text-center text-xs text-slate-500">
           Para guardarlo como PDF, en la ventana de impresión elige «Guardar como PDF». <Link to={`/creditos?ver=${id}`} className="underline">Ver el crédito</Link>
@@ -465,7 +470,7 @@ function CalendarLegend({ refinanced }: { refinanced: boolean }) {
           <span className={`inline-block h-3.5 w-8 rounded border text-center text-[8.5px] leading-3 tabular-nums ${CAL[s].cell}`}>
             <span className={CAL[s].amount}>0.00</span>
           </span>
-          {CAL[s].label}
+          {s === 'partial' ? 'Pagado parcialmente (lo cobrado)' : CAL[s].label}
         </span>
       ))}
       <span className="inline-flex items-center gap-1">
@@ -482,13 +487,16 @@ function CalendarLegend({ refinanced }: { refinanced: boolean }) {
 
 /** Casilla de una cuota en el «Calendario de cuotas». */
 function CalCell({ i, refi }: { i: Installment; refi: boolean }) {
-  const st = CAL[calStateOf(i, refi)]
+  const state = calStateOf(i, refi)
+  const st = CAL[state]
   const disc = n(i.discounted_amount)
+  // Pagada en parte: se ve lo cobrado de verdad (el monto de la cuota queda en el título al pasar el mouse).
+  const partial = state === 'partial'
   return (
-    <div title={`Cuota ${i.num}${i.additional ? ' (adicional)' : ''} · ${st.label}${disc > 0 ? ` · descuento ${money(disc)}` : ''}`}
+    <div title={`Cuota ${i.num}${i.additional ? ' (adicional)' : ''} · ${st.label}${partial ? ` · cobrado ${money(i.paid_amount)} de ${money(i.amount)}` : ''}${disc > 0 ? ` · descuento ${money(disc)}` : ''}`}
       className={`mb-0.5 rounded border px-0.5 py-0.5 text-center tabular-nums ${st.cell} ${i.additional ? 'italic' : ''}`}>
       <div className="text-[8.5px] leading-none opacity-70">#{i.num}{i.additional ? ' ad.' : ''}</div>
-      <div className={`text-[9.5px] leading-tight ${st.amount}`}>{money(i.amount, '')}</div>
+      <div className={`text-[9.5px] leading-tight ${st.amount} ${partial ? 'font-semibold' : ''}`}>{money(partial ? i.paid_amount : i.amount, '')}</div>
       {disc > 0 && <div className="text-[9px] leading-tight font-semibold text-red-600">-{money(disc, '')}</div>}
     </div>
   )

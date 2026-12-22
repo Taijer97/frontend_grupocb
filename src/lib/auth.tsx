@@ -11,6 +11,8 @@ interface AuthState {
   logout: () => void
   /** Vuelve a leer el usuario (p. ej. tras editar el perfil). */
   refresh: () => Promise<void>
+  /** Tras cambiar la contraseña provisional: guarda la sesión normal que devuelve el servidor. */
+  passwordChanged: (token: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -35,7 +37,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onLogout = () => { wipeCache(qc); setUser(null) }
     window.addEventListener('gnsis:logout', onLogout)
-    return () => window.removeEventListener('gnsis:logout', onLogout)
+    // si se cierra la sesión en otra pestaña (o por inactividad), aquí también
+    const onStorage = (e: StorageEvent) => { if (e.key === 'gnsis.token' && !e.newValue) onLogout() }
+    window.addEventListener('storage', onStorage)
+    return () => { window.removeEventListener('gnsis:logout', onLogout); window.removeEventListener('storage', onStorage) }
   }, [qc])
 
   const login = useCallback(async (username: string, password: string) => {
@@ -59,7 +64,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(r.data)
   }, [])
 
-  return <AuthContext.Provider value={{ user, loading, login, logout, refresh }}>{children}</AuthContext.Provider>
+  const passwordChanged = useCallback(async (token: string) => {
+    tokenStore.set(token)
+    await refresh()
+  }, [refresh])
+
+  return <AuthContext.Provider value={{ user, loading, login, logout, refresh, passwordChanged }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {

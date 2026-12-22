@@ -8,7 +8,7 @@ import type { PendingInstallment, ProcessLine, ProcessResult, UgelImport } from 
 export type Cell = string | number | null
 export interface Column { label: string; money?: boolean }
 /** Columnas cortas que no deben partirse en dos líneas. */
-export const NOWRAP = new Set(['Cód. modular', 'DNI', 'Contrato', 'Cuota', 'Vence', 'Fecha de pago', 'Convenio'])
+export const NOWRAP = new Set(['Cód. modular', 'DNI', 'Socio', 'Cliente', 'Nombre en el archivo', 'Contrato', 'Cuota', 'Vence', 'Fecha de pago', 'Convenio'])
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'muted'
 export interface ReportSection {
   key: string

@@ -16,6 +16,8 @@ import { ThemeButton } from './ThemeToggle'
 import { useTheme } from '../lib/theme'
 import MobileNav, { parentPath } from './MobileNav'
 import Toaster from './Toaster'
+import FetchBar from './FetchBar'
+import IdleGuard from './IdleGuard'
 import { FestiveLogoBadge, FestiveParticles, FestiveStrip } from './Festive'
 import { showOccasionAgain, useOccasion } from '../lib/occasions'
 
@@ -58,6 +60,20 @@ export default function Layout() {
   // Cada pantalla empieza arriba (el contenido se desplaza dentro de <main>, no la ventana)
   const mainRef = useRef<HTMLElement>(null)
   useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); setMobileOpen(false) }, [pathname])
+
+  // Al cambiar de pantalla, el contenido entra con un fundido y un leve desplazamiento hacia arriba.
+  // Se anima sin volver a montar la página (no se pierde lo escrito) y sin dejar transform aplicado
+  // al terminar (un transform fijo rompería las ventanas emergentes de la página).
+  const pageRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = pageRef.current
+    if (!el || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const a = el.animate(
+      [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' },
+    )
+    return () => a.cancel()
+  }, [pathname])
 
   // Menú del celular: se cierra con Escape o deslizando hacia la izquierda
   const touch = useRef<{ x: number; y: number } | null>(null)
@@ -176,6 +192,7 @@ export default function Layout() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Barra superior */}
         <header className="relative flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 bg-surface px-4 md:px-6">
+          <FetchBar />
           {back ? (
             <button className="-ml-1 grid size-9 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 md:hidden" onClick={goBack} aria-label="Atrás">
               <ArrowLeft size={20} />
@@ -210,7 +227,7 @@ export default function Layout() {
         </header>
 
         <main ref={mainRef} className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-6 lg:p-8">
-          <div className="mx-auto max-w-[1400px]">
+          <div ref={pageRef} className="mx-auto max-w-[1400px]">
             {allowed ? <Outlet /> : <NoAccess />}
           </div>
         </main>
@@ -219,6 +236,7 @@ export default function Layout() {
 
       {paletteOpen && <CommandPalette open onClose={() => setPaletteOpen(false)} />}
       <Toaster />
+      <IdleGuard />
       <FestiveParticles />
     </div>
   )

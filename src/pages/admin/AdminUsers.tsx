@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, Pencil, Plus, Search, Trash2, UserPlus } from 'lucide-react'
+import { Copy, KeyRound, Pencil, Plus, RefreshCw, Search, Trash2, UserPlus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Badge, Button, EmptyRow, ErrorBox, Field, Input, Modal, PageHeader, Select, useDebounced } from '../../components/ui'
@@ -9,6 +9,7 @@ import { useAuth } from '../../lib/auth'
 import { useStores } from '../../lib/catalog'
 import { UI, useCan } from '../../lib/permissions'
 import { toast } from '../../lib/toast'
+import { fmtDateTime } from '../../lib/format'
 import type { AccessRow, AdminUser, AdminUserInput, AdminUserRow, ApiList, ApiResponse, Role, Ubigeo } from '../../lib/types'
 
 export const useRoles = () =>
@@ -113,6 +114,7 @@ function UserForm({ id, onClose, onCreated }: { id: number | null; onClose: () =
   const [form, setForm] = useState<AdminUserInput | null>(id === null ? emptyUser : null)
   const [ubigeo, setUbigeo] = useState<Ubigeo | null>(null)
   const [pwOpen, setPwOpen] = useState(false)
+  const [tempOpen, setTempOpen] = useState(false)
   if (form === null && loaded) {
     setForm({ ...emptyUser, ...loaded, ubigeo_id: null, password: undefined })
   }
@@ -168,12 +170,24 @@ function UserForm({ id, onClose, onCreated }: { id: number | null; onClose: () =
             <>
               <AccessEditor user={loaded} editable={can([UI.usuarios], 'edit')} />
               {can([UI.usuarios], 'edit') && (
-                <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
-                  <div>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
+                  <div className="min-w-0">
                     <div className="text-sm font-medium">Contraseña</div>
-                    <div className="text-xs text-slate-500">Pon una nueva si el usuario la olvidó; dásela en persona.</div>
+                    {loaded.temp_password ? (
+                      <div className={`text-xs ${loaded.temp_password.expires < localNow() ? 'text-rose-700 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'}`}>
+                        Tiene una contraseña provisional sin cambiar (la puso {loaded.temp_password.by} el {fmtDateTime(loaded.temp_password.at)};
+                        {loaded.temp_password.expires < localNow() ? ' ya venció' : ` vale hasta el ${fmtDateTime(loaded.temp_password.expires)}`}).
+                      </div>
+                    ) : (
+                      <div className="text-xs text-slate-500">Si el usuario la olvidó, dale una provisional: al entrar con ella tendrá que crear la suya.</div>
+                    )}
                   </div>
-                  <Button variant="secondary" type="button" onClick={() => setPwOpen(true)}><KeyRound size={15} /> Cambiar contraseña</Button>
+                  {id !== me?.id && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" onClick={() => setTempOpen(true)}><KeyRound size={15} /> Contraseña provisional</Button>
+                      <Button variant="secondary" type="button" onClick={() => setPwOpen(true)}>Cambiar contraseña</Button>
+                    </div>
+                  )}
                 </div>
               )}
             </>
@@ -181,6 +195,7 @@ function UserForm({ id, onClose, onCreated }: { id: number | null; onClose: () =
         </div>
       )}
       {pwOpen && id !== null && <PasswordDialog id={id} onClose={() => setPwOpen(false)} />}
+      {tempOpen && id !== null && loaded && <TempPasswordDialog user={loaded} onClose={() => setTempOpen(false)} />}
     </Modal>
   )
 }
@@ -276,11 +291,12 @@ function AccessEditor({ user, editable }: { user: AdminUser; editable: boolean }
 const strip = (r: AccessRow) => ({ store_id: r.store_id, profile_id: r.profile_id, is_default: r.is_default, active: r.active })
 
 function PasswordDialog({ id, onClose }: { id: number; onClose: () => void }) {
+  const qc = useQueryClient()
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
   const save = useMutation({
     mutationFn: () => api(`/admin/users/${id}/password`, { method: 'PUT', body: { password: pw } }),
-    onSuccess: () => { toast.success('Contraseña cambiada'); onClose() },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin', 'user', id] }); toast.success('Contraseña cambiada'); onClose() },
   })
   const mismatch = pw2.length > 0 && pw !== pw2
   return (
@@ -296,6 +312,53 @@ function PasswordDialog({ id, onClose }: { id: number; onClose: () => void }) {
           <Input type="password" autoComplete="new-password" required value={pw2} onChange={(e) => setPw2(e.target.value)} />
         </Field>
       </form>
+    </Modal>
+  )
+}
+
+/** Fecha y hora local en ISO (el servidor guarda la hora local, sin zona). */
+const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19)
+
+/** Contraseña fácil de dictar: 4 letras y 4 números, sin letras que se confunden (l, o, i). */
+function makeTempPassword() {
+  const letters = 'abcdefghjkmnpqrstuvwxyz'
+  const r = crypto.getRandomValues(new Uint32Array(8))
+  return Array.from(r, (n, i) => (i < 4 ? letters[n % letters.length] : String(n % 10))).join('')
+}
+
+function TempPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () => void }) {
+  const qc = useQueryClient()
+  const [pw, setPw] = useState(makeTempPassword)
+  const set = useMutation({
+    mutationFn: () => api<ApiResponse<{ temporary: boolean; expires: string | null }>>(`/admin/users/${user.id}/password`, {
+      method: 'PUT', body: { password: pw, temporary: true },
+    }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'user', user.id] }),
+  })
+  const done = set.isSuccess
+  const copy = () => navigator.clipboard?.writeText(pw).then(() => toast.success('Copiada'), () => {})
+  return (
+    <Modal open title="Contraseña provisional" onClose={onClose}
+      footer={done
+        ? <Button onClick={onClose}>Listo</Button>
+        : <><Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button disabled={set.isPending} onClick={() => set.mutate()}>{set.isPending ? 'Activando…' : 'Activar contraseña provisional'}</Button></>}>
+      <ErrorBox error={set.error} />
+      <p className="mb-3 text-sm">Para <b>{user.fullname}</b> (usuario <b>{user.nickname ?? user.email}</b>).</p>
+      <div className="mb-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:bg-slate-500/10">
+        <code className="flex-1 font-mono text-2xl font-bold tracking-[0.2em] select-all">{pw}</code>
+        <button type="button" onClick={copy} title="Copiar" className="rounded p-1.5 text-slate-500 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700"><Copy size={17} /></button>
+        {!done && <button type="button" onClick={() => setPw(makeTempPassword())} title="Generar otra" className="rounded p-1.5 text-slate-500 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700"><RefreshCw size={17} /></button>}
+      </div>
+      {done ? (
+        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
+          Activada. Dásela en persona o por un mensaje privado: vale <b>48 horas</b>, su contraseña anterior ya no sirve y, al entrar, el sistema le pedirá crear la suya.
+        </p>
+      ) : (
+        <p className="text-sm text-slate-600 dark:text-slate-400">
+          Al activarla, su contraseña anterior deja de servir. Con la provisional solo podrá crear su nueva contraseña; vale 48 horas.
+        </p>
+      )}
     </Modal>
   )
 }

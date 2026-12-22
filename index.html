@@ -14,8 +14,70 @@
           document.documentElement.classList.add('dark')
       } catch (e) {}
     </script>
+    <link rel="preload" as="image" href="/grupocb-isotipo.png" />
+    <style>
+      /* Pantalla de carga: se pinta antes que la app (sin esperar el JS ni el CSS) y la quita src/lib/splash.ts */
+      #splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: #f6f8fb;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; transition: opacity .45s ease, visibility .45s; }
+      html.dark #splash { background: #0b1220; }
+      #splash.out { opacity: 0; visibility: hidden; }
+      #splash.out .sp-logo { transform: scale(1.12); transition: transform .45s ease; }
+      .sp-box { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 24px; }
+      .sp-logo { margin-bottom: 12px; }
+      .sp-logo { position: relative; width: 132px; height: 125px; }
+      .sp-halo { position: absolute; inset: -26px; border-radius: 50%;
+        background: radial-gradient(closest-side, rgba(26,86,196,.20), rgba(18,160,92,.10) 60%, transparent);
+        animation: sp-halo 2.4s ease-in-out infinite; }
+      .sp-ring { position: absolute; inset: -18px; border-radius: 50%; border: 2px solid transparent;
+        border-top-color: #1a56c4; border-right-color: #12a05c; animation: sp-spin 1.6s linear infinite; opacity: .55; }
+      .sp-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+        animation: sp-grow .9s cubic-bezier(.2,.8,.2,1) backwards; }
+      /* brillo que recorre solo la figura del logo */
+      .sp-shine { position: absolute; inset: 0;
+        -webkit-mask: url(/grupocb-isotipo.png) center / contain no-repeat; mask: url(/grupocb-isotipo.png) center / contain no-repeat;
+        background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.75) 50%, transparent 65%) no-repeat;
+        background-size: 250% 100%; animation: sp-shine 2.2s ease-in-out .9s infinite; }
+      .sp-name { font-size: 26px; font-weight: 800; font-style: italic; letter-spacing: -.02em; line-height: 1; animation: sp-up .6s ease .45s both; }
+      .sp-name b { color: #0f2a5c; } .sp-name i { color: #1a56c4; font-style: inherit; }
+      html.dark .sp-name b { color: #fff; } html.dark .sp-name i { color: #38bdf8; }
+      .sp-sub { margin-top: 5px; font-size: 10px; font-weight: 600; letter-spacing: .3em; color: #64748b; text-align: center; }
+      .sp-bar { width: 180px; height: 4px; border-radius: 4px; background: rgba(100,116,139,.18); overflow: hidden; animation: sp-up .6s ease .6s both; }
+      .sp-bar span { display: block; height: 100%; width: 12%; border-radius: 4px;
+        background: linear-gradient(90deg, #1a56c4, #12a05c); transition: width .5s ease; }
+      .sp-msg { min-height: 16px; font-size: 12px; color: #64748b; animation: sp-up .6s ease .7s both; }
+      .sp-msg button { margin-left: 6px; color: #1a56c4; text-decoration: underline; background: none; border: 0; cursor: pointer; font: inherit; }
+      @keyframes sp-grow { 0% { opacity: 0; transform: scale(.55) rotate(-8deg); clip-path: inset(100% 100% 0 0); }
+        60% { opacity: 1; clip-path: inset(0 0 0 0); } 100% { opacity: 1; transform: none; clip-path: inset(0 0 0 0); } }
+      @keyframes sp-shine { 0% { background-position: 150% 0; } 60%, 100% { background-position: -60% 0; } }
+      @keyframes sp-halo { 0%, 100% { transform: scale(.92); opacity: .7; } 50% { transform: scale(1.06); opacity: 1; } }
+      @keyframes sp-spin { to { transform: rotate(360deg); } }
+      @keyframes sp-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+      @media (prefers-reduced-motion: reduce) {
+        .sp-img, .sp-name, .sp-bar, .sp-msg { animation: none; } .sp-shine, .sp-ring { display: none; } .sp-halo { animation: none; }
+      }
+      @media print { #splash { display: none; } }
+    </style>
   </head>
   <body>
+    <div id="splash" role="status" aria-live="polite" aria-label="Cargando Grupo CB">
+      <div class="sp-box">
+        <div class="sp-logo" aria-hidden="true">
+          <div class="sp-halo"></div><div class="sp-ring"></div>
+          <img class="sp-img" src="/grupocb-isotipo.png" alt="" /><div class="sp-shine"></div>
+        </div>
+        <div><div class="sp-name"><b>GRUPO</b><i>CB</i></div><div class="sp-sub">GRUPO EMPRESARIAL</div></div>
+        <div class="sp-bar"><span id="splash-bar"></span></div>
+        <div class="sp-msg" id="splash-msg">Cargando el sistema…</div>
+      </div>
+    </div>
+    <script>
+      // Si la app no arranca (sin conexión o archivo que no cargó), ofrece reintentar en vez de quedarse girando
+      setTimeout(function () {
+        var m = document.getElementById('splash-msg')
+        if (m && document.getElementById('splash') && !window.__splashReady)
+          m.innerHTML = 'Está tardando más de lo normal. <button onclick="location.reload()">Reintentar</button>'
+      }, 20000)
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -31,6 +31,9 @@ export const useTrackingTemplates = () =>
 
 export const useStores = () =>
   useQuery({ queryKey: ['stores'], queryFn: () => api<ApiList<Named>>('/stores').then((r) => r.data), staleTime: 300_000 })
+/** Todas las sedes, sin la tienda designada del usuario (filtro de Créditos > Créditos). */
+export const useAllStores = () =>
+  useQuery({ queryKey: ['stores', 'all'], queryFn: () => api<ApiList<Named>>('/stores?all=true').then((r) => r.data), staleTime: 300_000 })
 
 export const useAgreements = () =>
   useQuery({ queryKey: ['agreements'], queryFn: () => api<ApiList<Named>>('/agreements').then((r) => r.data), staleTime: 300_000 })

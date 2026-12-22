@@ -7,6 +7,8 @@ import { money } from '../lib/format'
 import { NOWRAP, loadProcessReport, reportToXlsxBody, type Cell, type ReportSection, type Tone } from '../lib/processReport'
 import { toast } from '../lib/toast'
 import { useLightTheme } from './CreditReport'
+import PrintFrame from '../components/PrintFrame'
+import Watermark from '../components/Watermark'
 
 const TONE: Record<Tone, { box: string; dot: string }> = {
   ok: { box: 'border-brand-200 bg-brand-50 text-brand-800', dot: 'bg-brand-600' },
@@ -54,19 +56,19 @@ export default function ProcessPaymentsReport({ mode = 'credit' }: { mode?: 'cre
         <div className="mx-auto flex max-w-[297mm] flex-wrap items-center gap-2 px-4 py-2.5">
           <button type="button" onClick={() => navigate(base.path)}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-slate-600 hover:bg-slate-100">
-            <ArrowLeft size={16} /> Volver a Procesar pagos
+            <ArrowLeft size={16} /> Volver<span className="hidden sm:inline">&nbsp;a Procesar pagos</span>
           </button>
           <label className="ml-auto inline-flex items-center gap-1.5 text-sm text-slate-600">
             <input type="checkbox" className="accent-brand-600" checked={detail} onChange={(e) => setDetail(e.target.checked)} />
-            Incluir detalle de todas las cuotas
+            <span className="sm:hidden">Detalle de cuotas</span><span className="hidden sm:inline">Incluir detalle de todas las cuotas</span>
           </label>
           <button type="button" onClick={excel} disabled={!r || busy}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
-            <Download size={16} /> {busy ? 'Generando…' : 'Excel'}
+            <Download size={16} /> <span className="max-[400px]:sr-only">{busy ? 'Generando…' : 'Excel'}</span>
           </button>
           <button type="button" onClick={() => window.print()} disabled={!r}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
-            <Printer size={16} /> Imprimir o guardar PDF
+            <Printer size={16} /> <span className="sm:hidden">PDF</span><span className="hidden sm:inline">Imprimir o guardar PDF</span>
           </button>
         </div>
       </div>
@@ -77,7 +79,9 @@ export default function ProcessPaymentsReport({ mode = 'credit' }: { mode?: 'cre
             Todavía no hay un reporte: aparece aquí después de procesar pagos en este navegador.
           </p>
         ) : (
-          <article className="report rounded-lg bg-white p-5 text-[12px] leading-snug shadow-card sm:p-8 print:rounded-none print:p-0 print:shadow-none">
+          <PrintFrame>
+          <article className="report relative rounded-lg bg-white p-5 text-[12px] leading-snug shadow-card sm:p-8 print:rounded-none print:p-0 print:shadow-none">
+            <Watermark page />
             <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-brand-700 pb-3">
               <div className="flex items-center gap-3">
                 <img src="/logo-cb.jpg" alt="Cooperativa de Servicios Múltiples CB" className="h-11 w-auto shrink-0" />
@@ -94,11 +98,11 @@ export default function ProcessPaymentsReport({ mode = 'credit' }: { mode?: 'cre
               </div>
             </header>
 
-            <div className={`mt-4 grid gap-3 sm:grid-cols-2 ${KPI_COLS[r.kpis.length] ?? KPI_COLS[3]}`}>
+            <div className={`mt-4 grid grid-cols-2 gap-2 sm:gap-3 ${KPI_COLS[r.kpis.length] ?? KPI_COLS[3]}`}>
               {r.kpis.map((k) => (
                 <div key={k.label} className={`avoid-break rounded-lg border px-3 py-2 ${TONE[k.tone].box}`}>
                   <div className="text-[10.5px] font-semibold tracking-wide uppercase opacity-80">{k.label}</div>
-                  <div className="text-lg font-bold tabular-nums">{money(k.value)}</div>
+                  <div className="text-base font-bold tabular-nums sm:text-lg">{money(k.value)}</div>
                   <div className="text-[10.5px] opacity-80">{k.hint}</div>
                 </div>
               ))}
@@ -118,6 +122,7 @@ export default function ProcessPaymentsReport({ mode = 'credit' }: { mode?: 'cre
 
             {sections.map((s) => <Section key={s.key} s={s} />)}
           </article>
+          </PrintFrame>
         )}
       </div>
     </div>
@@ -131,12 +136,12 @@ function Section({ s }: { s: ReportSection }) {
         <span className={`size-2 rounded-full ${TONE[s.tone].dot}`} /> {s.title}
         <span className="rounded-full bg-slate-100 px-1.5 text-[11px] font-semibold text-slate-600">{s.rows.length}</span>
       </h2>
-      <p className="mb-1.5 text-[11px] text-slate-500">{s.hint}</p>
+      <p className="mb-1.5 text-[11px] text-slate-500">{s.hint}<span className="sm:hidden print:hidden"> Desliza la tabla hacia los lados →</span></p>
       {s.rows.length === 0 ? (
         <p className="rounded-md border border-dashed border-slate-200 px-3 py-2 text-slate-500">Ninguno.</p>
       ) : (
         <div className="overflow-x-auto rounded-md border border-slate-200 print:overflow-visible">
-          <table className="w-full">
+          <table className="w-full min-w-[44rem] sm:min-w-0 print:min-w-0">
             <thead className="bg-slate-50 text-left text-[10.5px] font-semibold tracking-wide text-slate-500 uppercase">
               <tr>{s.columns.map((c) => <th key={c.label} className={`px-2 py-1.5 ${c.money ? 'text-right' : ''} ${NOWRAP.has(c.label) ? 'whitespace-nowrap' : ''}`}>{c.label}</th>)}</tr>
             </thead>

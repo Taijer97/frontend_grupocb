@@ -3,9 +3,9 @@ import { Plus, Save, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, ErrorBox, Input, PageHeader, Select } from '../components/ui'
 import { api } from '../lib/api'
+import { useAgreements } from '../lib/catalog'
 import { useCan, UI } from '../lib/permissions'
 import { toast } from '../lib/toast'
-import type { ApiList } from '../lib/types'
 
 interface Rule { id?: number | null; agreement_id: number | null; agreement?: string | null; rate_percent: string; valid_from: string; note: string | null }
 
@@ -15,7 +15,7 @@ export default function CommissionRules() {
   const can = useCan()
   const editable = can([UI.comisiones], 'edit')
   const q = useQuery({ queryKey: ['icm-rules'], queryFn: () => api<Rule[]>('/icm/rules') })
-  const agreements = useQuery({ queryKey: ['agreements'], queryFn: () => api<ApiList<{ id: number; name: string; shortname: string | null }>>('/agreements') })
+  const agreements = useAgreements() // misma consulta (y misma forma: la lista) que el resto de pantallas
   const [rules, setRules] = useState<Rule[]>([])
   useEffect(() => { if (q.data) setRules(q.data) }, [q.data])
   const save = useMutation({
@@ -23,7 +23,7 @@ export default function CommissionRules() {
     onSuccess: (d) => { qc.setQueryData(['icm-rules'], d); qc.invalidateQueries({ queryKey: ['icm-statement'] }); qc.invalidateQueries({ queryKey: ['icm-summary'] }); toast.success('Porcentajes guardados') },
   })
   const upd = (i: number, patch: Partial<Rule>) => setRules((rs) => rs.map((r, k) => (k === i ? { ...r, ...patch } : r)))
-  const add = (general: boolean) => setRules((rs) => [...rs, { agreement_id: general ? null : (agreements.data?.data[0]?.id ?? null), rate_percent: '', valid_from: new Date().toISOString().slice(0, 10), note: null }])
+  const add = (general: boolean) => setRules((rs) => [...rs, { agreement_id: general ? null : (agreements.data?.[0]?.id ?? null), rate_percent: '', valid_from: new Date().toISOString().slice(0, 10), note: null }])
   const dirty = JSON.stringify(rules) !== JSON.stringify(q.data ?? [])
   const hasGeneral = rules.some((r) => r.agreement_id === null)
 
@@ -44,7 +44,7 @@ export default function CommissionRules() {
                 <td className="px-3 py-1.5">
                   <Select value={r.agreement_id ?? ''} disabled={!editable} onChange={(e) => upd(i, { agreement_id: e.target.value ? Number(e.target.value) : null })} aria-label="Aplica a">
                     <option value="">General (todos los convenios)</option>
-                    {agreements.data?.data.map((a) => <option key={a.id} value={a.id}>{a.shortname || a.name} · #{a.id}</option>)}
+                    {agreements.data?.map((a) => <option key={a.id} value={a.id}>{a.shortname || a.name} · #{a.id}</option>)}
                   </Select>
                 </td>
                 <td className="px-3 py-1.5"><div className="relative w-28"><Input type="number" min={0} max={100} step="0.01" value={r.rate_percent} disabled={!editable}

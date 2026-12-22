@@ -10,7 +10,9 @@ import { startResponsiveTables } from './lib/responsiveTables'
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 },
+    // Los cambios llegan por WebSocket (realtime.ts) y cada guardado refresca lo suyo: los datos se reutilizan
+    // 5 min sin volver a pedirlos, y lo visitado queda 30 min en memoria (volver a una pantalla es instantáneo).
+    queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 5 * 60_000, gcTime: 30 * 60_000 },
   },
 })
 

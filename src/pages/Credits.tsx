@@ -9,7 +9,7 @@ import { isActive, specParams, type FilterSpec, type FilterValues } from '../lib
 import CreditDetail, { CreditStatusBadge } from '../components/CreditDetail'
 import { Button, EmptyRow, ErrorBox, Input, Modal, PageHeader, Select, SkeletonRows, useDebounced } from '../components/ui'
 import { api } from '../lib/api'
-import { useAgreements, usePaymentMethods, useStores } from '../lib/catalog'
+import { useAgreements, useAllStores, usePaymentMethods } from '../lib/catalog'
 import { downloadFile } from '../lib/download'
 import { fmtDate, money } from '../lib/format'
 import { toast } from '../lib/toast'
@@ -119,7 +119,7 @@ const PREFS_KEY = 'gnsis.credits.table'
 const DEFAULT_PREFS = defaultPrefs(COLUMNS, 'cus_name')
 
 export default function Credits() {
-  const stores = useStores()
+  const stores = useAllStores() // todas las sedes, aunque el usuario trabaje en una tienda
   const agreements = useAgreements()
   const methods = usePaymentMethods()
   const navigate = useNavigate()

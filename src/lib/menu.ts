@@ -1,7 +1,7 @@
 import {
-  BadgePercent, BarChart3, Banknote, Boxes, FileText, HandCoins, LayoutDashboard, Package, ShieldCheck, ShoppingCart, Users, Warehouse, type LucideIcon,
+  BadgePercent, BarChart3, Banknote, Receipt, Boxes, FileText, HandCoins, LayoutDashboard, Package, ShieldCheck, ShoppingCart, Users, Warehouse, type LucideIcon,
 } from 'lucide-react'
-import { ADMIN_SCREENS, UI } from './permissions'
+import { ADMIN_SCREENS, MANAGER_SCREENS, UI } from './permissions'
 
 export interface MenuItem {
   label: string
@@ -49,7 +49,7 @@ export const MENU: MenuGroup[] = [
       { label: 'Reg. venta con factura', path: '/creditos/venta-factura', ready: true, ui: [UI.ventaFactura] },
       { label: 'Créditos', path: '/creditos', ready: true, ui: [UI.creditos] },
       { label: 'Ventas', path: '/creditos/ventas', ready: true, ui: [UI.ventas] },
-      { label: 'Evaluación crediticia', path: '/creditos/evaluacion' },
+      { label: 'Evaluación crediticia', path: '/creditos/evaluacion', ready: true, ui: [UI.creditos, UI.contrato] },
     ],
   },
   {
@@ -88,10 +88,10 @@ export const MENU: MenuGroup[] = [
     ],
   },
   {
-    label: 'Préstamos personales',
+    label: 'Préstamos',
     icon: Boxes,
     items: [
-      { label: 'Gestión de préstamos', path: '/prestamos', ready: true, ui: [UI.prestamos] },
+      { label: 'Préstamos', path: '/prestamos', ready: true, ui: [UI.prestamos] },
       { label: 'Nuevo préstamo', path: '/prestamos/nuevo', ready: true, ui: [UI.prestamos] },
       { label: 'Procesar pagos', path: '/prestamos/procesar', ready: true, ui: [UI.prestamosPagos] },
       { label: 'Gestión de pagos', path: '/prestamos/pagos', ready: true, ui: [UI.prestamosPagos] },
@@ -123,6 +123,15 @@ export const MENU: MenuGroup[] = [
       { label: 'Porcentajes de comisión', path: '/comisiones/porcentajes', ready: true, ui: [UI.comisiones] },
     ],
   },
+  {
+    label: 'Gastos',
+    icon: Receipt,
+    items: [
+      { label: 'Gastos de oficina', path: '/gastos', ready: true, ui: [UI.gastos] },
+      { label: 'Rendiciones', path: '/gastos/rendiciones', ready: true, ui: [UI.gastos, ...MANAGER_SCREENS] },
+      { label: 'Categorías de gasto', path: '/gastos/categorias', ready: true, ui: [UI.gastos] },
+    ],
+  },
 ]
 
 /** Acciones frecuentes (inicio y buscador rápido Ctrl+K). */
@@ -133,6 +142,7 @@ export const QUICK_ACTIONS: { label: string; path: string; hint: string; ui: rea
   { label: 'Registrar compra', path: '/compras/nueva', hint: 'Ingreso de mercadería con series', ui: [UI.compras], action: 'add' },
   { label: 'Movimiento de stock', path: '/compras/movimientos/nuevo', hint: 'Entre almacenes y tiendas', ui: [UI.movimientos], action: 'add' },
   { label: 'Procesar pagos', path: '/cobranzas/procesar-pagos', hint: 'Cuotas cobradas por planilla u oficina', ui: [UI.procesarPagos], action: 'add' },
+  { label: 'Registrar gasto', path: '/gastos/nuevo', hint: 'Gasto de oficina de la sede', ui: [UI.gastos], action: 'add' },
 ]
 
 /** Pantallas que dan acceso a una ruta (la ruta del menú más específica que la contiene). */

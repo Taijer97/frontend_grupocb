@@ -8,6 +8,7 @@ import { COMPANY } from '../lib/company'
 import { amountInWords } from '../lib/numberWords'
 import { useLightTheme } from './CreditReport'
 import type { Statement } from './Commissions'
+import Watermark from '../components/Watermark'
 
 /*
  * Constancia de pago de comisiones: hoja A4 para entregar al colaborador cuando se le paga,
@@ -56,10 +57,10 @@ export default function CommissionSlip() {
             className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-slate-600 hover:bg-slate-100">
             <ArrowLeft size={16} /> Volver
           </button>
-          <span className="flex-1 text-sm text-slate-500">Constancia para entregar al colaborador al pagarle sus comisiones.</span>
+          <span className="hidden flex-1 text-sm text-slate-500 sm:block">Constancia para entregar al colaborador al pagarle sus comisiones.</span>
           <button type="button" onClick={() => window.print()} disabled={!s}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
-            <Printer size={16} /> Imprimir o guardar PDF
+            className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
+            <Printer size={16} /> <span className="sm:hidden">Imprimir / PDF</span><span className="hidden sm:inline">Imprimir o guardar PDF</span>
           </button>
         </div>
       </div>
@@ -67,16 +68,17 @@ export default function CommissionSlip() {
       <div className="mx-auto max-w-[210mm] p-3 sm:p-6 print:max-w-none print:p-0">
         <ErrorBox error={q.error} />
         {!s ? <p className="p-8 text-center text-sm text-slate-500">{q.isPending ? 'Cargando…' : ''}</p> : (
-          <article className="report slip-sheet rounded-lg bg-white px-6 py-6 text-[11.5px] leading-snug shadow-card print:rounded-none print:shadow-none">
+          <article className="report relative slip-sheet rounded-lg bg-white px-3 py-5 text-[11.5px] sm:px-6 sm:py-6 print:px-6 print:py-6 leading-snug shadow-card print:rounded-none print:shadow-none">
+            <Watermark page />
             <div className="hidden h-[12mm] print:block" />
-            <header className="grid grid-cols-[auto_1fr_auto] items-center gap-4 border-b-2 border-slate-800 pb-3">
+            <header className="grid grid-cols-[auto_1fr] items-center gap-3 border-b-2 sm:grid-cols-[auto_1fr_auto] sm:gap-4 print:grid-cols-[auto_1fr_auto] print:gap-4 border-slate-800 pb-3">
               <img src="/logo-cb.jpg" alt="Cooperativa de Servicios Múltiples CB" className="h-14 w-auto" />
               <div>
                 <div className="text-[15px] font-bold uppercase">{COMPANY.name}</div>
                 <div className="text-[10px] text-slate-600">{COMPANY.address}</div>
                 <div className="text-[10px] text-slate-600">{COMPANY.phones.join(' – ')} · {COMPANY.email}</div>
               </div>
-              <div className="rounded border border-slate-800 px-3 py-1.5 text-center">
+              <div className="rounded border border-slate-800 px-3 py-1.5 text-center max-sm:col-span-2 max-sm:flex max-sm:items-baseline max-sm:justify-center max-sm:gap-2">
                 <div className="text-[10px] font-semibold text-slate-600 uppercase">Periodo</div>
                 <div className="font-bold whitespace-nowrap">{d(s.start)} – {d(s.end)}</div>
               </div>
@@ -84,7 +86,7 @@ export default function CommissionSlip() {
 
             <h1 className="mt-4 text-center text-[17px] font-bold tracking-wide">CONSTANCIA DE PAGO DE COMISIONES</h1>
 
-            <section className="avoid-break mt-4 grid grid-cols-2 gap-x-8 gap-y-1 rounded border border-slate-300 px-4 py-3">
+            <section className="avoid-break mt-4 grid gap-x-8 gap-y-1 rounded border border-slate-300 px-3 py-3 sm:grid-cols-2 sm:px-4 print:grid-cols-2 print:px-4">
               <Field label="Colaborador" value={<span className="uppercase">{s.worker.name}</span>} />
               <Field label="DNI" value={s.worker.document || '—'} />
               <Field label="Créditos colocados" value={String(s.items.length)} />
@@ -93,7 +95,9 @@ export default function CommissionSlip() {
               <Field label="Monto comisionable" value={sol(s.total_commissionable)} />
             </section>
 
-            <table className="mt-4 w-full border-collapse text-[10.5px]">
+            <p className="mt-3 text-[10.5px] text-slate-400 sm:hidden print:hidden">Desliza la tabla hacia los lados para ver todas las columnas →</p>
+            <div className="mt-1 -mx-3 overflow-x-auto px-3 sm:mx-0 sm:mt-4 sm:px-0 print:mx-0 print:mt-4 print:overflow-visible print:px-0">
+            <table className="w-full min-w-[40rem] border-collapse text-[10.5px] sm:min-w-0 print:min-w-0">
               <thead>
                 <tr className="hidden print:table-row"><th colSpan={10} className="h-[10mm] p-0" /></tr>
                 <tr className="bg-slate-100 text-left text-[9.5px] uppercase">
@@ -128,6 +132,7 @@ export default function CommissionSlip() {
               </tbody>
               <tfoot><tr className="hidden print:table-row"><td colSpan={10} className="h-[12mm] p-0" /></tr></tfoot>
             </table>
+            </div>
 
             <div className="avoid-break">
               <div className="mt-4 rounded border-2 border-slate-800 px-4 py-2.5">
@@ -141,7 +146,7 @@ export default function CommissionSlip() {
                 La comisión se calcula sobre el monto comisionable de cada crédito: el monto del crédito menos la deuda refinanciada de créditos anteriores.
               </p>
 
-              <div className="mt-16 grid grid-cols-2 gap-16 text-center text-[10.5px]">
+              <div className="mt-16 grid grid-cols-2 gap-6 text-center sm:gap-16 print:gap-16 text-[10.5px]">
                 <div><div className="border-t border-slate-800 pt-1 font-semibold">Entregué conforme</div><div className="uppercase">{COMPANY.name}</div></div>
                 <div><div className="border-t border-slate-800 pt-1 font-semibold">Recibí conforme</div>
                   <div className="uppercase">{s.worker.name}</div><div>DNI: {s.worker.document || '________________'}</div></div>

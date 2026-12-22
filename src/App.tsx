@@ -1,5 +1,8 @@
 import Profile from './pages/Profile'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { api } from './lib/api'
+import { atMost, hideSplash, preloadImage, splashStep } from './lib/splash'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
 import AdminAgreements from './pages/admin/AdminAgreements'
@@ -17,6 +20,12 @@ import Login from './pages/Login'
 import Manufacturers from './pages/Manufacturers'
 import Credits from './pages/Credits'
 import CreditReport from './pages/CreditReport'
+import CreditNoDebtLetter from './pages/CreditNoDebtLetter'
+import ExpenseCategories from './pages/ExpenseCategories'
+import ExpensePeriods from './pages/ExpensePeriods'
+import CreditEvaluation from './pages/CreditEvaluation'
+import ExpenseReport from './pages/ExpenseReport'
+import Expenses from './pages/Expenses'
 import ProcessPaymentsReport from './pages/ProcessPaymentsReport'
 import NewBuy from './pages/NewBuy'
 import NewContract from './pages/NewContract'
@@ -47,20 +56,55 @@ import NewPLoan from './pages/NewPLoan'
 import PLoanReceipt from './pages/PLoanReceipt'
 import Warehouses from './pages/Warehouses'
 import Workcenters from './pages/Workcenters'
+import ChangeTempPassword from './pages/ChangeTempPassword'
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
   const location = useLocation()
-  if (loading) return <div className="p-8 text-sm text-slate-500">Cargando…</div>
+  if (loading) return null // la pantalla de carga (index.html) sigue visible
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (user.must_change_password) return <ChangeTempPassword />
   return children
+}
+
+/**
+ * Arranque: mientras se verifica la sesión y se traen los datos que pide toda pantalla (tienda activa, avisos),
+ * se ve la pantalla de carga con el logo; luego se quita. Nada de esto bloquea más de 6 s.
+ */
+function Boot() {
+  const { user, loading } = useAuth()
+  const qc = useQueryClient()
+  useEffect(() => {
+    if (loading) { splashStep('Verificando tu sesión…', 40); return }
+    const tasks: Promise<unknown>[] = [
+      document.fonts?.ready ?? Promise.resolve(),
+      preloadImage('/grupocb-logo.png'),
+      preloadImage('/cb-isotipo.png'),
+    ]
+    if (user) {
+      const first = (user.firstname || '').trim().split(/\s+/)[0]
+      splashStep(first ? `Preparando tu espacio, ${first[0]}${first.slice(1).toLowerCase()}…` : 'Preparando tu espacio…', 75)
+      tasks.push(
+        qc.prefetchQuery({ queryKey: ['auth-store', user.id], queryFn: () => api<{ data: unknown }>('/auth/store').then((r) => r.data), staleTime: Infinity }),
+        qc.prefetchQuery({ queryKey: ['notifications'], queryFn: () => api('/notifications'), staleTime: 60_000 }),
+      )
+    } else {
+      splashStep('Abriendo el inicio de sesión…', 80)
+    }
+    void atMost(Promise.all(tasks), 6000).then(hideSplash)
+  }, [loading, user, qc])
+  return null
 }
 
 export default function App() {
   return (
+    <>
+    <Boot />
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/creditos/:id/reporte" element={<RequireAuth><CreditReport /></RequireAuth>} />
+      <Route path="/creditos/:id/no-adeudo" element={<RequireAuth><CreditNoDebtLetter /></RequireAuth>} />
+      <Route path="/gastos/reporte" element={<RequireAuth><ExpenseReport /></RequireAuth>} />
       <Route path="/cobranzas/procesar-pagos/reporte" element={<RequireAuth><ProcessPaymentsReport /></RequireAuth>} />
       <Route path="/prestamos/:id/recibo" element={<RequireAuth><PLoanReceipt /></RequireAuth>} />
       <Route path="/comisiones/:id/constancia" element={<RequireAuth><CommissionSlip /></RequireAuth>} />
@@ -96,6 +140,11 @@ export default function App() {
         <Route path="admin/almacenes" element={<Warehouses />} />
         <Route path="comisiones" element={<Commissions />} />
         <Route path="comisiones/porcentajes" element={<CommissionRules />} />
+        <Route path="gastos" element={<Expenses />} />
+        <Route path="gastos/nuevo" element={<Expenses key="nuevo" startNew />} />
+        <Route path="gastos/categorias" element={<ExpenseCategories />} />
+        <Route path="gastos/rendiciones" element={<ExpensePeriods />} />
+        <Route path="creditos/evaluacion" element={<CreditEvaluation />} />
         <Route path="bd/docentes" element={<Teachers />} />
         <Route path="bd/instituciones" element={<Workcenters />} />
         <Route path="prestamos" element={<PLoans />} />
@@ -112,5 +161,6 @@ export default function App() {
         <Route path="*" element={<ComingSoon />} />
       </Route>
     </Routes>
+    </>
   )
 }

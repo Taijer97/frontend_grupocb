@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Eye, EyeOff, LockKeyhole, User } from 'lucide-react'
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ThemeButton } from '../components/ThemeToggle'
 import { Button, ErrorBox, Field, Input } from '../components/ui'
 import { api } from '../lib/api'
+import { IDLE_FLAG, IDLE_MIN } from '../components/IdleGuard'
 import { useAuth } from '../lib/auth'
 
 const LAST_USER = 'gnsis.lastUser'
@@ -19,7 +20,12 @@ export default function Login() {
   const [caps, setCaps] = useState(false)
   const [remember, setRemember] = useState(() => localStorage.getItem(LAST_USER) !== null)
   const [error, setError] = useState<unknown>(null)
+  const [idleOut] = useState(() => sessionStorage.getItem(IDLE_FLAG) !== null) // se cerró por inactividad
+  useEffect(() => { sessionStorage.removeItem(IDLE_FLAG) }, [])
   const [busy, setBusy] = useState(false)
+  const [shake, setShake] = useState(0) // cambia con cada error para repetir la sacudida
+  const [intro, setIntro] = useState(true) // el brillo de entrada; luego la capa se quita (si queda, se ve un recuadro)
+  useEffect(() => { const t = setTimeout(() => setIntro(false), 3400); return () => clearTimeout(t) }, [])
   const info = useQuery({
     queryKey: ['auth-info'],
     queryFn: () => api<{ data: { dev_login: boolean } }>('/auth/info').then((r) => r.data),
@@ -41,6 +47,7 @@ export default function Login() {
     } catch (err) {
       setError(err)
       setPassword('')
+      setShake((n) => n + 1)
     } finally {
       setBusy(false)
     }
@@ -58,13 +65,19 @@ export default function Login() {
       <ThemeButton className="absolute top-4 right-4" />
 
       <main className="relative w-full max-w-[380px]">
-        <form onSubmit={onSubmit} className="rounded-2xl border border-slate-200 bg-surface/95 px-7 py-8 shadow-xl shadow-black/5 backdrop-blur sm:px-8">
+        <form key={shake} onSubmit={onSubmit} aria-busy={busy}
+          className={`login-card relative overflow-hidden rounded-2xl border border-slate-200 bg-surface/95 px-7 py-8 shadow-xl shadow-black/5 backdrop-blur sm:px-8 ${shake ? 'shake' : ''}`}>
+          {busy && <div aria-hidden className="login-bar"><span /></div>}
           <div className="mb-7 flex flex-col items-center text-center">
-            <img src="/grupocb-isotipo.png" alt="" className="h-16 w-auto dark:rounded-xl dark:bg-white dark:p-1.5" />
-            <div className="mt-3 text-[26px] leading-none font-extrabold tracking-tight italic">
+            <div className={`login-logo ${busy ? 'busy' : ''}`}>
+              <span aria-hidden className="ring" />
+              <img src="/grupocb-isotipo.png" alt="" className="h-16 w-auto" />
+              {(intro || busy) && <span aria-hidden className="shine" />}
+            </div>
+            <div className="login-fade mt-3 text-[26px] leading-none font-extrabold tracking-tight italic" style={{ animationDelay: '.35s' }}>
               <span className="text-[#0f2a5c] dark:text-white">GRUPO</span><span className="text-[#1a56c4] dark:text-sky-400">CB</span>
             </div>
-            <div className="mt-1.5 text-[10px] font-semibold tracking-[0.28em] text-slate-500">GRUPO EMPRESARIAL</div>
+            <div className="login-fade mt-1.5 text-[10px] font-semibold tracking-[0.28em] text-slate-500" style={{ animationDelay: '.45s' }}>GRUPO EMPRESARIAL</div>
           </div>
 
           {info.data?.dev_login && (
@@ -72,19 +85,24 @@ export default function Login() {
               Acceso de desarrollo activo en este servidor. No usar en producción.
             </p>
           )}
+          {idleOut && !error && (
+            <p className="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300">
+              Tu sesión se cerró por {IDLE_MIN} minutos sin actividad. Vuelve a ingresar.
+            </p>
+          )}
           <ErrorBox error={error} />
 
           <Field label="Usuario" className="mb-3">
             <div className="relative">
               <User size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <Input className="h-10 pl-9" autoFocus={!username} autoComplete="username" value={username}
+              <Input className="h-10 pl-9" disabled={busy} autoFocus={!username} autoComplete="username" value={username}
                 onChange={(e) => setUsername(e.target.value)} required />
             </div>
           </Field>
           <Field label="Contraseña" className="mb-2">
             <div className="relative">
               <LockKeyhole size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <Input className="h-10 px-9" type={show ? 'text' : 'password'} autoFocus={!!username} autoComplete="current-password"
+              <Input className="h-10 px-9" disabled={busy} type={show ? 'text' : 'password'} autoFocus={!!username} autoComplete="current-password"
                 value={password} onChange={(e) => setPassword(e.target.value)} onKeyUp={onKey} onKeyDown={onKey} required />
               <button type="button" tabIndex={-1} onClick={() => setShow((s) => !s)}
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600"
@@ -101,8 +119,14 @@ export default function Login() {
           </label>
 
           <Button type="submit" className="h-10 w-full" disabled={busy}>
-            {busy ? 'Ingresando…' : 'Iniciar sesión'}
+            {busy ? <><span aria-hidden className="btn-spinner" /> Verificando…</> : 'Iniciar sesión'}
           </Button>
+          <details className="mt-4 text-center text-xs text-slate-500">
+            <summary className="cursor-pointer select-none hover:text-slate-700 dark:hover:text-slate-300">¿Olvidaste tu contraseña?</summary>
+            <p className="mt-2 text-left leading-relaxed">
+              Pide al administrador una <b>contraseña provisional</b>. Entra con ella y el sistema te pedirá crear una nueva.
+            </p>
+          </details>
         </form>
         <p className="mt-5 text-center text-xs text-slate-400">© {new Date().getFullYear()} Grupo CB</p>
       </main>

@@ -9,6 +9,7 @@ import { amountInWords } from '../lib/numberWords'
 import type { ApiResponse } from '../lib/types'
 import { useLightTheme } from './CreditReport'
 import type { PLoanRow } from './PLoans'
+import Watermark from '../components/Watermark'
 
 /*
  * Recibo de egreso del préstamo personal (el desembolso al socio): en una hoja A4 va el original para el socio y,
@@ -56,10 +57,10 @@ export default function PLoanReceipt() {
             className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-slate-600 hover:bg-slate-100">
             <ArrowLeft size={16} /> Volver
           </button>
-          <span className="flex-1 text-sm text-slate-500">Original para el socio y copia para el registro, en una sola hoja.</span>
+          <span className="hidden flex-1 text-sm text-slate-500 sm:block">Original para el socio y copia para el registro, en una sola hoja.</span>
           <button type="button" onClick={() => window.print()} disabled={!l || !!notApproved}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
-            <Printer size={16} /> Imprimir o guardar PDF
+            className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
+            <Printer size={16} /> <span className="sm:hidden">Imprimir / PDF</span><span className="hidden sm:inline">Imprimir o guardar PDF</span>
           </button>
         </div>
       </div>
@@ -87,16 +88,17 @@ export default function PLoanReceipt() {
 function Receipt({ l, copy }: { l: Loan; copy?: boolean }) {
   const concept = `PRÉSTAMO CON EL ${Number(l.interest_rate).toFixed(2)}% (Interés ${l.interest_type || 'Simple'})`
   return (
-    <section className="avoid-break border border-slate-500 px-5 pt-3 pb-4 text-[12px] leading-snug">
-      <header className="grid grid-cols-[auto_1fr_auto] items-start gap-3">
+    <section className="avoid-break relative border border-slate-500 px-3 pt-3 pb-4 text-[12px] leading-snug sm:px-5 print:px-5">
+      <Watermark size="34%" />
+      <header className="grid grid-cols-[auto_1fr] items-start gap-3 sm:grid-cols-[auto_1fr_auto] print:grid-cols-[auto_1fr_auto]">
         <img src="/logo-cb.jpg" alt="Cooperativa de Servicios Múltiples CB" className="h-12 w-auto" />
-        <div className="text-center">
+        <div className="text-center max-sm:text-left">
           <div className="text-[16px] font-bold uppercase">{COMPANY.name.replace(/ CB$/, '')}</div>
           <div className="mt-1 text-[12.5px]">Servicio de Crédito y Comercialización de Productos en Líneas</div>
           <div className="mt-0.5 text-[9.5px] text-slate-600">{COMPANY.phones.join(' – ')} · {COMPANY.email}</div>
           <div className="text-[9.5px] text-slate-600">{COMPANY.address}</div>
         </div>
-        <div className="text-right text-[12px] font-bold">
+        <div className="text-right text-[12px] font-bold max-sm:col-span-2 max-sm:flex max-sm:flex-wrap max-sm:gap-x-3 max-sm:text-left">
           <div className="text-red-700">N° {l.code}</div>
           <div>Convenio: {l.agreement ?? '—'}</div>
           {copy && <div className="mt-1 text-red-700">[COPIA]</div>}
@@ -105,7 +107,7 @@ function Receipt({ l, copy }: { l: Loan; copy?: boolean }) {
 
       <h1 className="mt-2 text-[19px] font-bold text-slate-800">RECIBO DE EGRESO</h1>
 
-      <div className="mt-2 grid grid-cols-[1fr_auto] gap-6">
+      <div className="mt-2 grid gap-6 sm:grid-cols-[1fr_auto] print:grid-cols-[1fr_auto]">
         <div className="space-y-1.5">
           <Row label="Hemos recibido"><b className="uppercase">{COMPANY.name.replace(/ CB$/, '')}</b></Row>
           <Row label="La suma de:">{sol(l.granted_amount)} ({amountInWords(l.granted_amount)})</Row>
@@ -118,7 +120,7 @@ function Receipt({ l, copy }: { l: Loan; copy?: boolean }) {
           <Row label="Banco:">{l.deposit_bank ?? '—'}</Row>
           <Row label="N° de Cuenta:">{l.deposit_account ?? '—'}</Row>
         </div>
-        <div className="flex w-64 flex-col items-center justify-end pb-10 text-center">
+        <div className="flex w-full flex-col items-center justify-end pt-6 text-center sm:w-64 sm:pt-0 sm:pb-10 print:w-64 print:pt-0 print:pb-10">
           <div className="w-full border-t border-slate-800 pt-0.5">Recibí Conforme</div>
           <div className="uppercase">Nombre: {l.customer_name ?? '—'}</div>
           <div>R.U.C. / D.N.I.: {l.doc_number ?? '—'}</div>

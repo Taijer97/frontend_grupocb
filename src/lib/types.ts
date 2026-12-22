@@ -25,6 +25,8 @@ export interface User {
   lastname: string
   fullname: string
   permissions: UserPerms
+  /** Entró con una contraseña provisional: debe cambiarla antes de usar el sistema. */
+  must_change_password?: boolean
 }
 
 export interface Category {
@@ -364,6 +366,8 @@ export interface Refinanceable {
   amount: string
   debt: string
   description: string
+  /** Cuota mensual pactada del crédito */
+  installment_amount?: string | null
   next_installment_date: string | null
   next_installment_debt: string | null
 }
@@ -695,6 +699,8 @@ export interface AdminUser extends AdminUserRow {
   address: string
   ubigeo_id: number
   access: AccessRow[]
+  /** Contraseña provisional pendiente de cambiar (quién la puso, cuándo y hasta cuándo vale). */
+  temp_password: { by: string; at: string; expires: string } | null
 }
 
 export interface AdminUserInput {

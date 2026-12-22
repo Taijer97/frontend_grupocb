@@ -9,7 +9,7 @@
 import { dehydrate, hydrate, type DehydratedState, type Query, type QueryClient } from '@tanstack/react-query'
 
 const PREFIX = 'gnsis.cache.'
-const VERSION = 1 // súbelo si cambia la forma de los datos guardados
+const VERSION = 2 // 2: descarta «agreements» guardado con otra forma por Comisiones; súbelo si cambia la forma de los datos guardados
 const MAX_AGE = 12 * 60 * 60_000
 
 /** Consultas de catálogo que se pueden guardar (clave exacta). Cualquier otra consulta se queda solo en memoria. */

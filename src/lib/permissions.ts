@@ -11,8 +11,11 @@ export const UI = {
   procesarPagos: 24, repPorCobrar: 23, periodos: 39,
   stockAlmacenes: 35, stockTiendas: 36, monitoreo: 38,
   boleta: 19, factura: 41, prestamos: 48, prestamosPagos: 49, reestructuracion: 50,
-  importar: 40, menuInicio: 2, tiendasAdmin: 25, almacenesAdmin: 26, comisiones: 60,
+  importar: 40, menuInicio: 2, tiendasAdmin: 25, almacenesAdmin: 26, comisiones: 60, gastos: 61,
 } as const
+
+/** Gerente (aprueba rendiciones de gastos): quien tiene acceso a Administración; igual que ADMIN_SCREENS de app/permissions.py. */
+export const MANAGER_SCREENS = [UI.usuarios, UI.roles, UI.permisos, UI.convenios, UI.eliminados]
 
 export const ADMIN_SCREENS = [UI.usuarios, UI.roles, UI.permisos, UI.convenios, UI.eliminados, UI.importar, UI.menuInicio]
 

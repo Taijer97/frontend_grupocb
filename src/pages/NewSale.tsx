@@ -16,6 +16,10 @@ import FormFooter from '../components/FormFooter'
 const today = () => new Date().toISOString().slice(0, 10)
 
 /** Venta al contado con boleta (T) o factura (I). */
+/** Solo dígitos; al salir del campo se completa con ceros a la izquierda (serie 004, número 000123). */
+const digits = (v: string) => v.replace(/\D/g, '')
+const pad = (v: string, n: number) => (v ? v.padStart(n, '0') : v)
+
 export default function NewSale({ type }: { type: 'T' | 'I' }) {
   const isInvoice = type === 'I'
   const label = isInvoice ? 'factura' : 'boleta'
@@ -28,7 +32,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
   const locations = useLocations()
 
   const [storeId, setStoreId] = useState('')
-  const [series, setSeries] = useState('1')
+  const [series, setSeries] = useState('')
   const [num, setNum] = useState('')
   const [date, setDate] = useState(today)
   const [salesmanId, setSalesmanId] = useState(user ? String(user.id) : '')
@@ -100,8 +104,14 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
               {stores.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </Select>
           </Field>
-          <Field label="Serie *"><Input type="number" min={1} max={999} required value={series} onChange={(e) => setSeries(e.target.value)} /></Field>
-          <Field label="Número *"><Input type="number" min={1} required value={num} onChange={(e) => setNum(e.target.value)} placeholder={`Nº de ${label}`} /></Field>
+          <Field label="Serie *">
+            <Input inputMode="numeric" maxLength={3} required pattern="(?!0+$)[0-9]{1,3}" title="Serie de 3 dígitos, distinta de 000"
+              value={series} onChange={(e) => setSeries(digits(e.target.value))} onBlur={() => setSeries((v) => pad(v, 3))} placeholder="000" />
+          </Field>
+          <Field label="Número *">
+            <Input inputMode="numeric" maxLength={7} required pattern="(?!0+$)[0-9]{1,7}" title={`Número de ${label}: hasta 7 dígitos, distinto de 000000`}
+              value={num} onChange={(e) => setNum(digits(e.target.value))} onBlur={() => setNum((v) => pad(v, 6))} placeholder="000000" />
+          </Field>
           <Field label="Fecha *"><Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Forma de pago">
             <Select value={methodId} onChange={(e) => setMethodId(e.target.value)}>
