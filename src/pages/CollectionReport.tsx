@@ -38,11 +38,11 @@ export default function CollectionReport() {
   return (
     <>
       <PageHeader title="Reporte de créditos por cobrar" subtitle="Cuotas con saldo del mes, por socio, con la deuda vencida de meses anteriores."
-        actions={<Button onClick={download} disabled={busy || !rows.length}><Download size={16} /> {busy ? 'Generando…' : 'Descargar Excel'}</Button>} />
+        actions={<Button data-tour="reporte-excel" onClick={download} disabled={busy || !rows.length}><Download size={16} /> {busy ? 'Generando…' : 'Descargar Excel'}</Button>} />
       <CollectionFilters value={filters} onChange={setFilters} />
       <ErrorBox error={list.error} />
 
-      <div className="mb-4 stat-grid grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div data-tour="reporte-totales" className="mb-4 stat-grid grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Socios" value={list.data?.summary.customers.toLocaleString('es-PE')} />
         <Stat label="Cuotas del mes" value={list.data?.summary.count.toLocaleString('es-PE')} />
         <Stat label={`Por cobrar · ${period}`} value={list.data && money(list.data.summary.pending)} strong />

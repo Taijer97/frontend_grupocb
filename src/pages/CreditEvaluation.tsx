@@ -3,7 +3,7 @@ import { AlertTriangle, Camera, CheckCircle2, FileText, FileUp, QrCode, RefreshC
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import RegisterProgress from '../components/RegisterProgress'
-import { Button, ErrorBox, Field, Input, Modal, PageHeader } from '../components/ui'
+import { Button, ErrorBox, Field, Input, Modal, PageHeader, modalIsOpen } from '../components/ui'
 import { api } from '../lib/api'
 import { fmtDate, fmtDateTime, money } from '../lib/format'
 import { cameraAvailable, isPdf, readQr, readQrFrame } from '../lib/qr'
@@ -105,7 +105,7 @@ export default function CreditEvaluation() {
           saving="Guardando en el historial del socio" opening="Volviendo a la evaluación…" />
       )}
 
-      <form onSubmit={search} className="mb-4 flex flex-wrap items-end gap-2">
+      <form data-tour="eval-dni" onSubmit={search} className="mb-4 flex flex-wrap items-end gap-2">
         <Field label="DNI del socio" className="w-48">
           <Input inputMode="numeric" maxLength={8} value={dniInput} autoFocus={!dni} placeholder="8 dígitos"
             onChange={(e) => setDniInput(e.target.value.replace(/\D/g, ''))} className="tabular-nums" />
@@ -122,10 +122,10 @@ export default function CreditEvaluation() {
               : cust.error ? <ErrorBox error={cust.error} />
               : c && <CustomerPanel c={c} onOpen={openSaved} savedId={savedId} />}
           </Section>
-          <BoletaReader onRead={onBoleta} hasBoleta={!!boleta} />
+          <div data-tour="eval-boleta"><BoletaReader onRead={onBoleta} hasBoleta={!!boleta} /></div>
         </div>
 
-        <div className="space-y-4">
+        <div data-tour="eval-resultado" className="space-y-4">
           {!boleta ? (
             <Section title="Resultado">
               <p className="text-sm text-slate-500">Lee la boleta del socio para calcular su liquidez.</p>
@@ -266,7 +266,7 @@ function BoletaReader({ onRead, hasBoleta }: { onRead: (b: Boleta, pdf: string |
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const el = e.target as HTMLElement | null
-      if (el?.closest('input, textarea, [contenteditable="true"]') || document.querySelector('[role="dialog"]')) return
+      if (el?.closest('input, textarea, [contenteditable="true"]') || modalIsOpen()) return
       const f = Array.from(e.clipboardData?.files ?? []).find((x) => x.type.startsWith('image/') || isPdf(x))
       if (f) { e.preventDefault(); void fromFileRef.current(f) }
     }

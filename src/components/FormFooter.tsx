@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTabDirty } from '../lib/tabs'
 import { Button, Modal } from './ui'
 
 /**
@@ -52,16 +53,11 @@ export default function FormFooter({ problems, busy, label, busyLabel = 'Registr
 
   const submit = () => ref.current?.closest('form')?.requestSubmit()
 
-  useEffect(() => {
-    if (!dirty || busy) return
-    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', onUnload)
-    return () => window.removeEventListener('beforeunload', onUnload)
-  }, [dirty, busy])
+  useTabDirty(!!dirty) // punto amarillo en la pestaña y aviso al cerrarla o al cerrar el navegador
 
   const [open, setOpen] = useState(false)  // en celular no hay «title» al pasar el mouse: se toca para ver la lista
   return (
-    <div ref={ref}
+    <div ref={ref} data-tour="enviar"
       className="sticky -bottom-4 z-10 -mx-4 mt-4 -mb-4 md:-bottom-6 lg:-bottom-8 flex flex-wrap items-center gap-3 border-t border-slate-200 bg-surface/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.04)] backdrop-blur md:-mx-6 md:-mb-6 md:px-6 lg:-mx-8 lg:-mb-8 lg:px-8">
       <div className={`min-w-0 flex-1 text-sm ${summary || open ? 'max-sm:basis-full' : ''}`}>
         {ok ? (

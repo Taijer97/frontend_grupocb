@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Badge, Button, EmptyRow, ErrorBox, Field, Input, Modal, PageHeader, Select, useDebounced } from '../../components/ui'
 import UbigeoPicker from '../../components/UbigeoPicker'
 import { ApiError, api } from '../../lib/api'
-import { useAuth } from '../../lib/auth'
+import { MIN_PASSWORD, useAuth } from '../../lib/auth'
 import { useStores } from '../../lib/catalog'
 import { UI, useCan } from '../../lib/permissions'
 import { toast } from '../../lib/toast'
@@ -38,8 +38,8 @@ export default function AdminUsers() {
   return (
     <>
       <PageHeader title="Usuarios" subtitle="Quién entra al sistema, en qué tiendas y con qué rol"
-        actions={can([UI.usuarios], 'add') && <Button onClick={() => setEditing('new')}><UserPlus size={16} /> Nuevo usuario</Button>} />
-      <div className="mb-3 flex flex-wrap items-end gap-2">
+        actions={can([UI.usuarios], 'add') && <Button data-tour="usuario-nuevo" onClick={() => setEditing('new')}><UserPlus size={16} /> Nuevo usuario</Button>} />
+      <div data-tour="usuario-buscar" className="mb-3 flex flex-wrap items-end gap-2">
         <div className="relative w-full max-w-sm">
           <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
           <Input className="pl-9" placeholder="Buscar por nombre, usuario, email o DNI…" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -119,7 +119,8 @@ function UserForm({ id, onClose, onCreated }: { id: number | null; onClose: () =
     setForm({ ...emptyUser, ...loaded, ubigeo_id: null, password: undefined })
   }
   const set = <K extends keyof AdminUserInput>(k: K, v: AdminUserInput[K]) => setForm((f) => (f ? { ...f, [k]: v } : f))
-  const editable = id === null ? can([UI.usuarios], 'add') : can([UI.usuarios], 'edit')
+  const locked = !me?.permissions?.is_admin && !!loaded?.roles.includes('Administrador') // solo otro Administrador lo cambia
+  const editable = id === null ? can([UI.usuarios], 'add') : can([UI.usuarios], 'edit') && !locked
 
   const save = useMutation({
     mutationFn: () => api<ApiResponse<AdminUser>>(id === null ? '/admin/users' : `/admin/users/${id}`, { method: id === null ? 'POST' : 'PUT', body: form }),
@@ -138,6 +139,7 @@ function UserForm({ id, onClose, onCreated }: { id: number | null; onClose: () =
         {editable && <Button type="submit" form="user-form" disabled={save.isPending || !form}>{id === null ? 'Crear usuario' : 'Guardar datos'}</Button>}</>}>
       {!form ? <p className="text-sm text-slate-500">Cargando…</p> : (
         <div className="space-y-6">
+          {locked && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">Es un Administrador: solo otro Administrador puede cambiar sus datos, accesos o contraseña.</p>}
           <form id="user-form" className="grid grid-cols-1 gap-3 sm:grid-cols-3" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
             <div className="sm:col-span-3"><ErrorBox error={save.error} /></div>
             <fieldset disabled={!editable} className="contents">
@@ -154,8 +156,8 @@ function UserForm({ id, onClose, onCreated }: { id: number | null; onClose: () =
                 <UbigeoPicker value={ubigeo} onChange={(u) => { setUbigeo(u); set('ubigeo_id', u?.id ?? null) }} />
               </Field>
               {id === null && (
-                <Field label="Contraseña inicial *" error={err('password')}>
-                  <Input type="password" required minLength={6} maxLength={64} autoComplete="new-password" value={form.password ?? ''} onChange={(e) => set('password', e.target.value)} />
+                <Field label="Contraseña inicial * (mínimo 8 caracteres)" error={err('password')}>
+                  <Input type="password" required minLength={MIN_PASSWORD} maxLength={64} autoComplete="new-password" value={form.password ?? ''} onChange={(e) => set('password', e.target.value)} />
                 </Field>
               )}
               <label className="flex items-center gap-2 self-end pb-2 text-sm">
@@ -168,8 +170,8 @@ function UserForm({ id, onClose, onCreated }: { id: number | null; onClose: () =
 
           {id !== null && loaded && (
             <>
-              <AccessEditor user={loaded} editable={can([UI.usuarios], 'edit')} />
-              {can([UI.usuarios], 'edit') && (
+              <AccessEditor user={loaded} editable={editable} canGiveAdmin={!!me?.permissions?.is_admin} />
+              {editable && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
                   <div className="min-w-0">
                     <div className="text-sm font-medium">Contraseña</div>
@@ -200,7 +202,7 @@ function UserForm({ id, onClose, onCreated }: { id: number | null; onClose: () =
   )
 }
 
-function AccessEditor({ user, editable }: { user: AdminUser; editable: boolean }) {
+function AccessEditor({ user, editable, canGiveAdmin }: { user: AdminUser; editable: boolean; canGiveAdmin: boolean }) {
   const qc = useQueryClient()
   const stores = useStores()
   const roles = useQuery({ queryKey: ['admin', 'roles'], queryFn: () => api<ApiList<Role>>('/admin/roles').then((r) => r.data) })
@@ -255,7 +257,7 @@ function AccessEditor({ user, editable }: { user: AdminUser; editable: boolean }
                 </td>
                 <td className="rt-wide px-3 py-1.5">
                   <Select disabled={!editable} value={r.profile_id} onChange={(e) => update(i, { profile_id: Number(e.target.value) })} aria-label="Rol">
-                    {roles.data?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    {roles.data?.map((x) => <option key={x.id} value={x.id} disabled={x.is_admin && !canGiveAdmin}>{x.name}</option>)}
                   </Select>
                 </td>
                 <td className="px-3 py-1.5">
@@ -296,17 +298,17 @@ function PasswordDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const [pw2, setPw2] = useState('')
   const save = useMutation({
     mutationFn: () => api(`/admin/users/${id}/password`, { method: 'PUT', body: { password: pw } }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin', 'user', id] }); toast.success('Contraseña cambiada'); onClose() },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin', 'user', id] }); toast.success('Contraseña cambiada', 'Se cerraron sus sesiones abiertas'); onClose() },
   })
   const mismatch = pw2.length > 0 && pw !== pw2
   return (
     <Modal open title="Cambiar contraseña" onClose={onClose}
       footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button>
-        <Button type="submit" form="pw-form" disabled={save.isPending || pw.length < 6 || pw !== pw2}>Guardar</Button></>}>
+        <Button type="submit" form="pw-form" disabled={save.isPending || pw.length < MIN_PASSWORD || pw !== pw2}>Guardar</Button></>}>
       <form id="pw-form" className="space-y-3" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
         <ErrorBox error={save.error} />
-        <Field label="Nueva contraseña (mínimo 6 caracteres)">
-          <Input type="password" autoComplete="new-password" minLength={6} maxLength={64} required value={pw} onChange={(e) => setPw(e.target.value)} />
+        <Field label="Nueva contraseña (mínimo 8 caracteres)">
+          <Input type="password" autoComplete="new-password" minLength={MIN_PASSWORD} maxLength={64} required value={pw} onChange={(e) => setPw(e.target.value)} />
         </Field>
         <Field label="Repítela" error={mismatch ? 'No coincide' : undefined}>
           <Input type="password" autoComplete="new-password" required value={pw2} onChange={(e) => setPw2(e.target.value)} />
@@ -356,7 +358,7 @@ function TempPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =>
         </p>
       ) : (
         <p className="text-sm text-slate-600">
-          Al activarla, su contraseña anterior deja de servir. Con la provisional solo podrá crear su nueva contraseña; vale 48 horas.
+          Al activarla, su contraseña anterior deja de servir y se cierran sus sesiones abiertas. Con la provisional solo podrá crear su nueva contraseña; vale 48 horas.
         </p>
       )}
     </Modal>

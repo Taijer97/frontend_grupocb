@@ -11,6 +11,7 @@ import { MONTHS, money } from '../lib/format'
 import { useStamped } from '../lib/registerProgress'
 import { toast } from '../lib/toast'
 import type { ApiList, ApiResponse, DeductionBatch, DeductionLine } from '../lib/types'
+import { UI, useCan } from '../lib/permissions'
 
 const SLOW = 'Sigue en proceso; con muchos socios puede tardar.'
 const PAGE_SIZE = 25
@@ -26,6 +27,7 @@ async function download(b: DeductionBatch, kind: 'txt' | 'xlsx') {
 }
 
 export default function DeductionBatches() {
+  const can = useCan()
   const qc = useQueryClient()
   const agreements = useAgreements()
   const [params, setParams] = useSearchParams()
@@ -48,7 +50,7 @@ export default function DeductionBatches() {
   return (
     <>
       <PageHeader title="Generar Planillas" subtitle="Planilla de descuento mensual por convenio: cuotas de créditos y de préstamos personales que se piden descontar a la entidad."
-        actions={<Button onClick={() => setCreating(true)}><Plus size={16} /> Generar planilla</Button>} />
+        actions={can([UI.periodos], 'add') && <Button data-tour="planilla-nueva" onClick={() => setCreating(true)}><Plus size={16} /> Generar planilla</Button>} />
 
       <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3 lg:w-2/3">
         <MoreFilters active={countActive(year, agreementId, state)}>
@@ -69,7 +71,7 @@ export default function DeductionBatches() {
       </div>
 
       <ErrorBox error={list.error} />
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
+      <div data-tour="planilla-lista" className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
         <table className="rtable w-full text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
             <tr>
@@ -96,7 +98,7 @@ export default function DeductionBatches() {
                 </td>
               </tr>
             ))}
-            {list.data?.data.length === 0 && <EmptyRow cols={8} action={<Button variant="secondary" onClick={() => setCreating(true)}><Plus size={15} /> Generar planilla</Button>}>No hay periodos con esos filtros.</EmptyRow>}
+            {list.data?.data.length === 0 && <EmptyRow cols={8} action={can([UI.periodos], 'add') && <Button variant="secondary" onClick={() => setCreating(true)}><Plus size={15} /> Generar planilla</Button>}>No hay periodos con esos filtros.</EmptyRow>}
             {list.isPending && <SkeletonRows cols={8} />}
           </tbody>
         </table>
@@ -176,6 +178,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
 }
 
 function BatchDetail({ id, onClose }: { id: number; onClose: () => void }) {
+  const can = useCan()
   const qc = useQueryClient()
   const [q, setQ] = useState('')
   const [confirm, setConfirm] = useState<'close' | 'delete' | null>(null)
@@ -214,11 +217,11 @@ function BatchDetail({ id, onClose }: { id: number; onClose: () => void }) {
   return (
     <Modal wide title={b ? `Planilla ${period(b)} · ${b.agreement}` : 'Planilla de descuento'} open onClose={onClose} footer={b && <>
       {!b.closed && <>
-        <Button variant="ghost" className="mr-auto text-red-600" onClick={() => setConfirm('delete')}><Trash2 size={15} /> Eliminar</Button>
-        <Button variant="secondary" onClick={refresh.run} title="Volver a sumar las cuotas con los datos actuales">
+        {can([UI.periodos], 'delete') && <Button variant="ghost" className="mr-auto text-red-600" onClick={() => setConfirm('delete')}><Trash2 size={15} /> Eliminar</Button>}
+        {can([UI.periodos], 'edit') && <><Button variant="secondary" onClick={refresh.run} title="Volver a sumar las cuotas con los datos actuales">
           <RefreshCw size={15} /> Actualizar
         </Button>
-        <Button variant="secondary" onClick={() => setConfirm('close')}><Lock size={15} /> Cerrar periodo</Button>
+        <Button variant="secondary" onClick={() => setConfirm('close')}><Lock size={15} /> Cerrar periodo</Button></>}
       </>}
       <Button variant="secondary" onClick={() => download(b, 'txt')}><FileText size={15} /> TXT</Button>
       <Button onClick={() => download(b, 'xlsx')}><FileSpreadsheet size={15} /> Excel</Button>

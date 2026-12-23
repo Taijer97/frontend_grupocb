@@ -78,7 +78,7 @@ export default function Traceability() {
   return (
     <>
       <PageHeader title="Trazabilidad de equipos" subtitle="Busca por serie, IMEI u otro identificador: compra, traslados, venta y cliente." />
-      <div className="relative mb-4 max-w-2xl">
+      <div data-tour="rastreo" className="relative mb-4 max-w-2xl">
         <ScanSearch size={20} className="absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400" />
         <Input autoFocus value={text} onChange={(e) => { setText(e.target.value); open(null) }} aria-label="Serie, IMEI u otro identificador"
           placeholder="Escribe o escanea la serie o IMEI (mínimo 3 caracteres)…" className="h-12 pl-11 font-mono text-base" />

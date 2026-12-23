@@ -9,8 +9,8 @@ import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useStores } from '../lib/catalog'
 import { COMPANY } from '../lib/company'
-import { monthName, monthRange, PAY_METHODS, useExpenseCategories, voucherText, type ExpenseReport as Report } from '../lib/expenses'
-import { fmtDate, fmtDateTime, money } from '../lib/format'
+import { monthBounds, monthName, monthRange, PAY_METHODS, useExpenseCategories, voucherText, type ExpenseReport as Report } from '../lib/expenses'
+import { fmtDate, fmtDateTime, money, MONTHS } from '../lib/format'
 import type { ApiResponse } from '../lib/types'
 import { useLightTheme } from './CreditReport'
 
@@ -30,11 +30,15 @@ export default function ExpenseReport() {
   const [sp, setSp] = useSearchParams()
   const stores = useStores()
   const cats = useExpenseCategories()
-  const def = monthRange()
-  const from = sp.get('desde') ?? def.from
-  const to = sp.get('hasta') ?? def.to
+  // Siempre un mes completo: el elegido, el de la rendición que lo abrió («desde») o el actual
+  const thisYear = Number(monthRange().from.slice(0, 4))
+  const [defYear, defMonth] = (sp.get('desde') || monthRange().from).split('-').map(Number)
+  const year = Number(sp.get('anio')) || defYear
+  const month = Number(sp.get('mes')) || defMonth
+  const { from, to } = monthBounds(year, month)
   const store = sp.get('tienda') ?? ''
   const cat = sp.get('categoria') ?? ''
+  const mode = sp.get('forma') ?? '' // solo lo reembolsable o solo lo de caja chica
   const fixed = sp.get('rendicion') === '1' // abierto desde una rendición: el mes y la sede ya están dados
   const [printedAt] = useState(() => new Date())
   const set = (k: string, v: string) => {
@@ -44,20 +48,19 @@ export default function ExpenseReport() {
     setSp(n, { replace: true })
   }
 
-  const params = { date_from: from, date_to: to, store_id: store, category_id: cat }
+  const params = { date_from: from, date_to: to, store_id: store, category_id: cat, mode }
   const q = useQuery({
     queryKey: ['expense-report', params],
     queryFn: () => api<ApiResponse<Report>>('/expenses/report', { query: params }).then((r) => r.data),
-    enabled: !!from && !!to && from <= to,
   })
   const r = q.data
   const catName = cats.data?.find((c) => String(c.id) === cat)?.name
 
   useEffect(() => {
     const prev = document.title
-    document.title = `gastos-oficina-${from}-al-${to}` // nombre sugerido al guardar como PDF
+    document.title = `gastos-oficina-${from.slice(0, 7)}` // nombre sugerido al guardar como PDF
     return () => { document.title = prev }
-  }, [from, to])
+  }, [from])
 
   const field = 'h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm'
   return (
@@ -79,8 +82,16 @@ export default function ExpenseReport() {
             </div>
           ) : (
           <div className="grid w-full grid-cols-2 gap-2 text-sm sm:flex sm:w-auto sm:flex-1 sm:flex-wrap">
-            <label className="flex flex-col text-[11px] text-slate-500">Desde<input type="date" className={field} value={from} max={to} onChange={(e) => set('desde', e.target.value)} /></label>
-            <label className="flex flex-col text-[11px] text-slate-500">Hasta<input type="date" className={field} value={to} min={from} onChange={(e) => set('hasta', e.target.value)} /></label>
+            <label className="flex flex-col text-[11px] text-slate-500">Mes
+              <select className={field} value={month} onChange={(e) => set('mes', e.target.value)}>
+                {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col text-[11px] text-slate-500">Año
+              <select className={field} value={year} onChange={(e) => set('anio', e.target.value)}>
+                {Array.from({ length: 5 }, (_, i) => thisYear - i).map((y) => <option key={y} value={y}>{y}</option>)}
+              </select>
+            </label>
             {(stores.data?.length ?? 0) > 1 && (
               <label className="flex flex-col text-[11px] text-slate-500">Sede
                 <select className={field} value={store} onChange={(e) => set('tienda', e.target.value)}>
@@ -95,6 +106,11 @@ export default function ExpenseReport() {
                 {cats.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </label>
+            <label className="flex flex-col text-[11px] text-slate-500">Forma
+              <select className={field} value={mode} onChange={(e) => set('forma', e.target.value)}>
+                <option value="">Todas</option><option value="REEMBOLSO">Por reembolso</option><option value="CAJA">Caja chica</option>
+              </select>
+            </label>
           </div>
           )}
         </div>
@@ -102,7 +118,6 @@ export default function ExpenseReport() {
 
       <div className="mx-auto max-w-[210mm] p-3 sm:p-6 print:max-w-none print:p-0">
         <ErrorBox error={q.error} />
-        {from > to && <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-800">La fecha «Hasta» es anterior a «Desde».</p>}
         {!r ? <p className="p-8 text-center text-sm text-slate-500">{q.isFetching ? 'Cargando…' : ''}</p> : (
           <PrintFrame>
             <article className="report relative rounded-lg bg-white p-5 text-[12px] leading-snug shadow-card sm:p-8 print:rounded-none print:p-0 print:shadow-none">
@@ -121,15 +136,15 @@ export default function ExpenseReport() {
                 </div>
                 <div className="shrink-0 text-right">
                   <div className="text-[10.5px] font-semibold tracking-wider text-slate-500 uppercase">Reporte de gastos de oficina</div>
-                  <div className="text-lg font-bold tabular-nums">{fmtDate(r.date_from)} al {fmtDate(r.date_to)}</div>
-                  <div className="text-[10.5px] text-slate-500">{r.store_name ?? 'Todas las sedes'}{catName ? ` · ${catName}` : ''}</div>
+                  <div className="text-lg font-bold tabular-nums">{MONTHS[Number(r.date_from.slice(5, 7)) - 1]} {r.date_from.slice(0, 4)}</div>
+                  <div className="text-[10.5px] text-slate-500">{r.store_name ?? 'Todas las sedes'}{catName ? ` · ${catName}` : ''}{!fixed && mode ? (mode === 'CAJA' ? ' · Caja chica' : ' · Por reembolso') : ''}</div>
                 </div>
               </header>
 
               {r.period && r.period.status !== 'ABIERTA' && (
                 <div className="mt-3 rounded-md border border-slate-200 px-3 py-2 text-[11px]">
                   <b>Rendición de {monthName(r.period.year, r.period.month)}</b>
-                  {' · '}enviada al gerente por {r.period.sent_by} el {fmtDateTime(r.period.sent_time)} ({money(r.period.sent_amount)})
+                  {' · '}enviada a revisión por {r.period.sent_by} el {fmtDateTime(r.period.sent_time)} ({money(r.period.sent_amount)})
                   {r.period.status === 'ENVIADA' && <> · <b>pendiente de reembolso</b></>}
                   {r.period.status === 'OBSERVADA' && <> · <b>observada</b> por {r.period.observed_by}: «{r.period.observation}»</>}
                   {r.period.status === 'CERRADA' && <> · <b>reembolsada</b> {money(r.period.reimbursed_amount)} el {fmtDate(r.period.reimbursed_date ?? '')}

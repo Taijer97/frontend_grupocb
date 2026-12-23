@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, RefreshCw, X } from 'lucide-react'
 import { useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { useLeaveTab } from '../lib/tabs'
 import ProductPicker from '../components/ProductPicker'
 import RegisterProgress from '../components/RegisterProgress'
 import { CustomerPicker, LineRow, cents, fromCents, linePayload, newLine, type SaleLine as Line } from '../components/SaleLines'
@@ -9,14 +10,13 @@ import { Button, ErrorBox, Field, Input, PageHeader, Select } from '../component
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useAgreements, useEmployees, useLocations, usePaymentMethods, useStores } from '../lib/catalog'
-import { fmtDate, money } from '../lib/format'
+import { fmtDate, money, isoDate } from '../lib/format'
 import type { ApiList, ApiResponse, Credit, Customer, Refinanceable } from '../lib/types'
 import { useAfterStamp, withMinTime } from '../lib/registerProgress'
 import FormFooter from '../components/FormFooter'
 
 interface Row { date: string; amount: string }
 
-const today = () => new Date().toISOString().slice(0, 10)
 
 /** Fecha + n meses; si el día no existe en ese mes se usa el último (como DATE_ADD de MySQL). */
 function addMonths(iso: string, n: number) {
@@ -66,7 +66,7 @@ const digits = (v: string) => v.replace(/\D/g, '')
 const pad = (v: string, n: number) => (v ? v.padStart(n, '0').slice(-n) : v)
 
 export default function NewContract() {
-  const navigate = useNavigate()
+  const leave = useLeaveTab()
   const qc = useQueryClient()
   const { user } = useAuth()
   const stores = useStores()
@@ -78,7 +78,7 @@ export default function NewContract() {
   const [storeId, setStoreId] = useState('')
   const [series, setSeries] = useState('')
   const [num, setNum] = useState('')
-  const [date, setDate] = useState(today)
+  const [date, setDate] = useState(isoDate)
   const [salesmanId, setSalesmanId] = useState(user ? String(user.id) : '')
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [agreementId, setAgreementId] = useState('')
@@ -93,7 +93,7 @@ export default function NewContract() {
   const [mode, setMode] = useState<'count' | 'amount' | 'current'>('count')
   const [count, setCount] = useState('12')
   const [each, setEach] = useState('')
-  const [first, setFirst] = useState(() => addMonths(today(), 1))
+  const [first, setFirst] = useState(() => addMonths(isoDate(), 1))
   const [edited, setEdited] = useState<Row[] | null>(null)
 
   const location = locations.data?.find((l) => l.store_id === Number(storeId))
@@ -161,7 +161,7 @@ export default function NewContract() {
     onError: () => top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), // el motivo sale arriba
     onSuccess: (r) => {
       for (const k of ['credits', 'sales', 'stock', 'units', 'refinanceable']) qc.invalidateQueries({ queryKey: [k] })
-      afterStamp(() => navigate(`/creditos?ver=${r.data.id}`))
+      afterStamp(() => leave(`/creditos?ver=${r.data.id}`))
     },
   })
 
@@ -186,7 +186,7 @@ export default function NewContract() {
         actions={<Link to="/creditos"><Button variant="secondary" type="button"><ArrowLeft size={16} /> Volver</Button></Link>} />
       <ErrorBox error={save.error} />
 
-      <Section title="Contrato">
+      <Section title="Contrato" tour="contrato-datos">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Field label="Tienda *" className="lg:col-span-3">
             <Select required value={storeId} onChange={(e) => changeStore(e.target.value)}>
@@ -215,7 +215,7 @@ export default function NewContract() {
         </div>
       </Section>
 
-      <Section title="Socio">
+      <Section title="Socio" tour="contrato-socio">
         {customer ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <div className="sm:col-span-3 lg:col-span-4">
@@ -294,7 +294,7 @@ export default function NewContract() {
         </Section>
       )}
 
-      <section className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card">
+      <section data-tour="contrato-productos" className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card">
         <div className="border-b border-slate-200 p-3">
           <h2 className="mb-2 text-sm font-semibold text-slate-700">Productos</h2>
           {location ? (
@@ -320,7 +320,7 @@ export default function NewContract() {
         </div>
       </section>
 
-      <Section title="Cronograma de pagos">
+      <Section title="Cronograma de pagos" tour="contrato-cuotas">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[18rem_1fr]">
           <div className="space-y-3">
             <dl className="space-y-1 text-sm">
@@ -410,9 +410,9 @@ export default function NewContract() {
   )
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, tour, children }: { title: string; tour?: string; children: React.ReactNode }) {
   return (
-    <section className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card p-4">
+    <section data-tour={tour} className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card p-4">
       <h2 className="mb-3 text-sm font-semibold text-slate-700">{title}</h2>
       {children}
     </section>

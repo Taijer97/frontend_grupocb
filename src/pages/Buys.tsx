@@ -16,6 +16,7 @@ import { defaultPrefs, isPhone, loadPrefs, sortState } from '../lib/grid'
 import { useStamped } from '../lib/registerProgress'
 import { toast } from '../lib/toast'
 import type { ApiList, ApiResponse, Buy, BuySummary } from '../lib/types'
+import { UI, useCan } from '../lib/permissions'
 
 /*
  * Compras, con la misma tabla que Créditos y Ventas: columnas para mostrar u ocultar, orden al tocar el
@@ -94,6 +95,7 @@ const PREFS_KEY = 'gnsis.buys.table'
 const DEFAULT_PREFS = defaultPrefs(COLUMNS, '-date')
 
 export default function Buys() {
+  const can = useCan()
   const locations = useLocations()
   const currencies = useCurrencies()
   const [params, setParams] = useSearchParams()
@@ -146,7 +148,7 @@ export default function Buys() {
 
   return (
     <>
-      <PageHeader title="Compras" actions={<Link to="/compras/nueva"><Button><Plus size={16} /> Nueva compra</Button></Link>} />
+      <PageHeader title="Compras" actions={can([UI.compras], 'add') && <Link to="/compras/nueva"><Button><Plus size={16} /> Nueva compra</Button></Link>} />
 
       <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex gap-2 lg:col-span-2">
@@ -253,6 +255,7 @@ export default function Buys() {
 
 function BuyDetail({ id, onClose, onOpen }: { id: number; onClose: () => void; onOpen: (id: number) => void }) {
   const qc = useQueryClient()
+  const can = useCan()
   const [reversing, setReversing] = useState(false)
   const [reason, setReason] = useState('')
   const buy = useQuery({ queryKey: ['buy', id], queryFn: () => api<ApiResponse<Buy>>(`/buys/${id}`).then((r) => r.data) })
@@ -263,7 +266,7 @@ function BuyDetail({ id, onClose, onOpen }: { id: number; onClose: () => void; o
     qc.invalidateQueries({ queryKey: ['admin'] })
   })
   const b = buy.data
-  const canReverse = b?.type === 'STANDARD' && b.status === 'POSTED' && !b.pending_deletion
+  const canReverse = can([UI.compras], 'delete') && b?.type === 'STANDARD' && b.status === 'POSTED' && !b.pending_deletion
 
   return (
     <Modal wide open title={b ? `Compra #${b.id}` : 'Compra'} onClose={onClose}

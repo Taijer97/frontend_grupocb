@@ -7,8 +7,10 @@ import { Badge, Button, EmptyRow, ErrorBox, Field, Input, Modal, PageHeader, Ske
 import { api } from '../lib/api'
 import type { ApiList, StoreAdmin, Ubigeo } from '../lib/types'
 import { toast } from '../lib/toast'
+import { UI, useCan } from '../lib/permissions'
 
 export default function Stores() {
+  const can = useCan()
   const [search, setSearch] = useState('')
   const q = useDebounced(search.trim())
   const [editing, setEditing] = useState<StoreAdmin | 'new' | null>(null)
@@ -20,7 +22,7 @@ export default function Stores() {
   return (
     <>
       <PageHeader title="Tiendas" subtitle="Puntos de venta: desde aquí salen los productos de las ventas y créditos."
-        actions={<Button onClick={() => setEditing('new')}><Plus size={16} /> Nueva tienda</Button>} />
+        actions={can([UI.stockTiendas, UI.tiendasAdmin], 'add') && <Button onClick={() => setEditing('new')}><Plus size={16} /> Nueva tienda</Button>} />
       <div className="relative mb-3 max-w-md">
         <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
         <Input className="pl-9" placeholder="Buscar por nombre o ciudad…" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -55,12 +57,12 @@ export default function Stores() {
                 <td className="px-3 py-2"><Badge ok={s.active}>{s.active ? 'Activa' : 'Inactiva'}</Badge></td>
                 <td className="px-3 py-2">
                   <div className="flex justify-end gap-1">
-                    {s.location_id && s.units > 0 && (
+                    {s.location_id && s.units > 0 && can([UI.stockCompras]) && (
                       <Link to={`/compras/stock?ubicacion=${s.location_id}`} className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-brand-700 hover:bg-brand-50">
                         <Boxes size={14} /> Existencias
                       </Link>
                     )}
-                    <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(s)} title="Editar"><Pencil size={15} /></button>
+                    {can([UI.stockTiendas, UI.tiendasAdmin], 'edit') && <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(s)} title="Editar"><Pencil size={15} /></button>}
                   </div>
                 </td>
               </tr>

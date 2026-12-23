@@ -9,11 +9,19 @@ const DONE_MS = 1300 // pausa con el sello puesto antes de cambiar de página
 export const withMinTime = <T>(request: Promise<T>): Promise<T> =>
   Promise.all([request, new Promise((ok) => setTimeout(ok, MIN_MS))]).then(([r]) => r)
 
-/** Ejecuta algo (abrir lo registrado) cuando ya se vio el sello; se cancela si se sale de la página antes. */
+/** Ejecuta algo (abrir lo registrado) cuando ya se vio el sello; si se sale a otra pestaña antes, espera a que se vuelva. */
 export function useAfterStamp() {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  return useCallback((run: () => void) => { timer.current = setTimeout(run, DONE_MS) }, [])
+  const pending = useRef<(() => void) | null>(null)
+  const start = useCallback(() => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => { const run = pending.current; pending.current = null; run?.() }, DONE_MS)
+  }, [])
+  useEffect(() => {
+    if (pending.current) start()
+    return () => clearTimeout(timer.current)
+  }, [start])
+  return useCallback((run: () => void) => { pending.current = run; start() }, [start])
 }
 
 /**

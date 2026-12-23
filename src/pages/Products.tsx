@@ -6,6 +6,7 @@ import { ApiError, api } from '../lib/api'
 import { flattenTree, useCategoryTree, useManufacturers } from '../lib/catalog'
 import type { ApiList, Product, ProductInput } from '../lib/types'
 import { toast } from '../lib/toast'
+import { UI, useCan } from '../lib/permissions'
 
 const PAGE_SIZE = 25
 
@@ -15,6 +16,7 @@ const emptyProduct: ProductInput = {
 }
 
 export default function Products() {
+  const can = useCan()
   const qc = useQueryClient()
   const [search, setSearch] = useState('')
   const [q, setQ] = useState('')
@@ -25,9 +27,10 @@ export default function Products() {
   const [deleting, setDeleting] = useState<Product | null>(null)
 
   useEffect(() => {
+    if (search.trim() === q) return // al volver a esta pestaña no cambió: conserva la página
     const t = setTimeout(() => { setQ(search.trim()); setPage(1) }, 300)
     return () => clearTimeout(t)
-  }, [search])
+  }, [search, q])
 
   const tree = useCategoryTree()
   const manufacturers = useManufacturers()
@@ -56,7 +59,7 @@ export default function Products() {
 
   return (
     <>
-      <PageHeader title="Productos" actions={<Button onClick={() => setEditing('new')}><Plus size={16} /> Nuevo producto</Button>} />
+      <PageHeader title="Productos" actions={can([UI.productos], 'add') && <Button onClick={() => setEditing('new')}><Plus size={16} /> Nuevo producto</Button>} />
 
       <div className="mb-3 flex flex-wrap gap-2">
         <div className="relative min-w-60 flex-1">
@@ -106,8 +109,8 @@ export default function Products() {
                 <td className="px-3 py-2"><Badge ok={p.active}>{p.active ? 'Activo' : 'Inactivo'}</Badge></td>
                 <td className="px-3 py-2">
                   <div className="flex justify-end gap-1">
-                    <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(p)} title="Editar"><Pencil size={15} /></button>
-                    <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setDeleting(p)} title="Eliminar"><Trash2 size={15} /></button>
+                    {can([UI.productos], 'edit') && <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(p)} title="Editar"><Pencil size={15} /></button>}
+                    {can([UI.productos], 'delete') && <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setDeleting(p)} title="Eliminar"><Trash2 size={15} /></button>}
                   </div>
                 </td>
               </tr>

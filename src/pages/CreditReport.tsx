@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ErrorBox } from '../components/ui'
 import { api } from '../lib/api'
 import { COMPANY } from '../lib/company'
-import { fmtDate, money, MONTHS } from '../lib/format'
+import { fmtDate, money, MONTHS, isoDate } from '../lib/format'
 import type { ApiResponse, Credit, Installment } from '../lib/types'
 import PrintFrame from '../components/PrintFrame'
 import Watermark from '../components/Watermark'
@@ -378,7 +378,7 @@ export default function CreditReport() {
 
 function analyze(c: Credit, now: Date) {
   const inst = c.installments
-  const today = now.toISOString().slice(0, 10)
+  const today = isoDate(now)
   const states = inst.map((i) => stateOf(i, c.status === 'REFINANCED'))
   const overdue = inst.filter((_, k) => states[k] === 'overdue')
   const overdueDebt = overdue.reduce((s, i) => s + n(i.debt), 0)

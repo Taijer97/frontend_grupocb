@@ -14,6 +14,7 @@ import { downloadFile } from '../lib/download'
 import { fmtDate, htmlToText, money } from '../lib/format'
 import { toast } from '../lib/toast'
 import type { ApiList, ApiResponse, Named, Sale, SaleSummary } from '../lib/types'
+import { UI, useCan } from '../lib/permissions'
 
 /*
  * Créditos › Ventas, con la misma tabla que Créditos: columnas para mostrar u ocultar, orden al tocar el
@@ -97,6 +98,7 @@ const DEFAULT_PREFS = defaultPrefs(COLUMNS, '-date')
 const DEFAULT_FILTERS: FilterValues = { voucher_type: 'TI' }
 
 export default function Sales() {
+  const can = useCan()
   const stores = useStores()
   const methods = usePaymentMethods()
   const employees = useEmployees()
@@ -151,8 +153,8 @@ export default function Sales() {
   return (
     <>
       <PageHeader title="Ventas" actions={<div className="flex gap-2">
-        <Link to="/creditos/venta-boleta"><Button><Receipt size={16} /> Boleta</Button></Link>
-        <Link to="/creditos/venta-factura"><Button variant="secondary"><FileText size={16} /> Factura</Button></Link>
+        {can([UI.ventaBoleta], 'add') && <Link to="/creditos/venta-boleta"><Button><Receipt size={16} /> Boleta</Button></Link>}
+        {can([UI.ventaFactura], 'add') && <Link to="/creditos/venta-factura"><Button variant="secondary"><FileText size={16} /> Factura</Button></Link>}
       </div>} />
 
       <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">

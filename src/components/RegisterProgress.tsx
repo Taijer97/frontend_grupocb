@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 /** Títulos (mientras dura, al terminar) que no son «Registrando X…» / «X registrado». */
 const TITLES: Record<string, [string, string]> = {
   pagos: ['Procesando pagos…', 'Pagos procesados'],
-  rendición: ['Enviando rendición…', 'Rendición enviada al gerente'],
+  rendición: ['Enviando rendición…', 'Rendición enviada a revisión'],
   observación: ['Devolviendo rendición…', 'Rendición observada'],
   aprobación: ['Aprobando préstamo…', 'Préstamo aprobado'],
   planilla: ['Generando planilla…', 'Planilla generada'],
@@ -20,6 +20,14 @@ const TITLES: Record<string, [string, string]> = {
   'editar gasto': ['Guardando cambios…', 'Gasto actualizado'],
   docente: ['Registrando docente…', 'Docente registrado'],
   'editar docente': ['Guardando cambios…', 'Docente actualizado'],
+  'abrir caja': ['Abriendo caja chica…', 'Caja chica abierta'],
+  'fondo de caja': ['Cambiando el fondo…', 'Fondo actualizado'],
+  'cerrar caja': ['Cerrando caja chica…', 'Caja chica cerrada'],
+  arqueo: ['Guardando arqueo…', 'Arqueo guardado'],
+  'resolver arqueo': ['Guardando decisión…', 'Arqueo resuelto'],
+  'pedir reposición': ['Pidiendo reposición…', 'Reposición pedida'],
+  'reponer caja': ['Registrando entrega…', 'Reposición entregada'],
+  'observar reposición': ['Devolviendo reposición…', 'Reposición observada'],
   solicitud: ['Enviando solicitud…', 'Solicitud enviada'],
 }
 
@@ -33,6 +41,7 @@ export default function RegisterProgress({ done, what, code, customer, details, 
   what: 'contrato' | 'boleta' | 'factura' | 'compra' | 'préstamo' | 'movimiento' | 'gasto' | 'pagos' | 'rendición' | 'observación' | 'reembolso' | 'aprobación'
     | 'planilla' | 'actualización' | 'cierre' | 'importación' | 'evaluación' | 'eliminar contrato' | 'eliminar préstamo' | 'anular compra' | 'anular gasto'
     | 'rechazar préstamo' | 'solicitud' | 'editar gasto' | 'docente' | 'editar docente'
+    | 'abrir caja' | 'fondo de caja' | 'cerrar caja' | 'arqueo' | 'resolver arqueo' | 'pedir reposición' | 'reponer caja' | 'observar reposición'
   code?: string
   customer: string // a nombre de quién (en un movimiento, de dónde a dónde; en pagos, cuántas cuotas; en un gasto, en qué; en una rendición, el mes)
   details: string[]

@@ -3,21 +3,23 @@ import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ArrowLeft, ArrowRight as ArrowNext, Banknote, ArrowRight, Pin, X, FileSignature, HandCoins, Package, Receipt, ShoppingCart, Truck, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { FirstStepsCard } from '../components/FirstSteps'
 import PinButton from '../components/PinButton'
 import { PageHeader } from '../components/ui'
 import { api } from '../lib/api'
 import { FestiveBanner } from '../components/Festive'
 import { useAuth } from '../lib/auth'
-import { fmtDate, money } from '../lib/format'
-import { QUICK_ACTIONS, screensFor } from '../lib/menu'
+import { fmtDate, money, isoDate } from '../lib/format'
+import { QUICK_ACTIONS } from '../lib/menu'
+import { useCanGo } from '../lib/menuConfig'
 import { MAX_PINS, pinInfo, usePins } from '../lib/pins'
-import { useCan } from '../lib/permissions'
+import { UI, useCanOpen } from '../lib/permissions'
 import type { ApiList, SaleSummary } from '../lib/types'
 
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-function useTotal(path: string, query: Record<string, string | number> = {}) {
+function useTotal(path: string, enabled: boolean, query: Record<string, string | number> = {}) {
   return useQuery({
+    enabled, // sin permiso no se pide (el servidor lo negaría)
     queryKey: ['count', path, query],
     queryFn: () => api<ApiList<unknown>>(path, { query: { ...query, take: 1 } }).then((r) => r.total),
   })
@@ -42,18 +44,21 @@ function greeting() {
 export default function Dashboard() {
   const { user } = useAuth()
   const [now] = useState(() => new Date())
-  const monthStart = iso(new Date(now.getFullYear(), now.getMonth(), 1))
-  const today = iso(now)
+  const monthStart = isoDate(new Date(now.getFullYear(), now.getMonth(), 1))
+  const today = isoDate(now)
+  const can = useCanOpen()
+  const go = useCanGo()
+  const seesSales = can([UI.ventas])
 
   const kpis: { label: string; hint: string; icon: LucideIcon; to: string; value: number | undefined; tone?: 'warn' }[] = [
-    { label: 'Créditos con cuotas vencidas', hint: 'Necesitan cobranza', icon: AlertTriangle, to: '/creditos?estado=OVERDUE', value: useTotal('/credits', { state: 'OVERDUE' }).data, tone: 'warn' },
-    { label: 'Créditos por cobrar', hint: 'Con saldo pendiente', icon: HandCoins, to: '/creditos?estado=PENDING', value: useTotal('/credits', { state: 'PENDING' }).data },
-    { label: 'Ventas del mes', hint: 'Contratos, boletas y facturas', icon: Receipt, to: '/creditos/ventas', value: useTotal('/sales', { date_from: monthStart, date_to: today }).data },
-    { label: 'Productos', hint: 'En el catálogo', icon: Package, to: '/catalogo/productos', value: useTotal('/products').data },
+    { label: 'Créditos con cuotas vencidas', hint: 'Necesitan cobranza', icon: AlertTriangle, to: '/creditos?estado=OVERDUE', value: useTotal('/credits', can([UI.creditos]), { state: 'OVERDUE' }).data, tone: 'warn' },
+    { label: 'Créditos por cobrar', hint: 'Con saldo pendiente', icon: HandCoins, to: '/creditos?estado=PENDING', value: useTotal('/credits', can([UI.creditos]), { state: 'PENDING' }).data },
+    { label: 'Ventas del mes', hint: 'Contratos, boletas y facturas', icon: Receipt, to: '/creditos/ventas', value: useTotal('/sales', seesSales, { date_from: monthStart, date_to: today }).data },
+    { label: 'Productos', hint: 'En el catálogo', icon: Package, to: '/catalogo/productos', value: useTotal('/products', can([UI.productos])).data },
   ]
 
-  const can = useCan()
   const recent = useQuery({
+    enabled: seesSales,
     queryKey: ['sales', 'recent'],
     queryFn: () => api<ApiList<SaleSummary>>('/sales', { query: { take: 6 } }).then((r) => r.data),
   })
@@ -65,9 +70,10 @@ export default function Dashboard() {
         {now.toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
       </p>
       <FestiveBanner name={user?.firstname} />
+      <FirstStepsCard />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        {kpis.filter((k) => can(screensFor(k.to.split('?')[0]))).map(({ label, hint, icon: Icon, to, value, tone }) => (
+        {kpis.filter((k) => go(k.to.split('?')[0])).map(({ label, hint, icon: Icon, to, value, tone }) => (
           <Link key={label} to={to}
             className="group rounded-xl border border-slate-200 bg-surface shadow-card p-4 shadow-card transition hover:border-brand-500 hover:shadow">
             <div className="flex items-start justify-between">
@@ -85,13 +91,13 @@ export default function Dashboard() {
         ))}
       </div>
 
-      <PinnedSection can={(path) => can(screensFor(path))} />
+      <PinnedSection can={go} />
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <section className="rounded-xl border border-slate-200 bg-surface shadow-card shadow-card">
           <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Acciones rápidas</h2>
           <ul className="divide-y divide-slate-100">
-            {QUICK_ACTIONS.filter((a) => can(a.ui, a.action)).map((a) => {
+            {QUICK_ACTIONS.filter((a) => go(a.path)).map((a) => {
               const Icon = ACTION_ICONS[a.path] ?? ArrowRight
               return (
                 <li key={a.path}>
@@ -112,7 +118,7 @@ export default function Dashboard() {
           </p>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-surface shadow-card shadow-card lg:col-span-2">
+        {seesSales && <section className="rounded-xl border border-slate-200 bg-surface shadow-card shadow-card lg:col-span-2">
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
             <h2 className="text-sm font-semibold">Últimas ventas</h2>
             <Link to="/creditos/ventas" className="text-xs font-medium text-brand-700 hover:underline max-sm:-my-2 max-sm:py-2.5 max-sm:text-sm">Ver todas</Link>
@@ -136,7 +142,7 @@ export default function Dashboard() {
               </li>
             ))}
           </ul>
-        </section>
+        </section>}
       </div>
     </>
   )

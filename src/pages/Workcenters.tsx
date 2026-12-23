@@ -8,10 +8,12 @@ import { api } from '../lib/api'
 import { useAgreements } from '../lib/catalog'
 import type { ApiList, Ubigeo, Workcenter } from '../lib/types'
 import { toast } from '../lib/toast'
+import { UI, useCan } from '../lib/permissions'
 
 const PAGE_SIZE = 50
 
 export default function Workcenters() {
+  const can = useCan()
   const qc = useQueryClient()
   const agreements = useAgreements()
   const [search, setSearch] = useState('')
@@ -33,7 +35,7 @@ export default function Workcenters() {
   return (
     <>
       <PageHeader title="Instituciones educativas" subtitle="Centros de trabajo de los docentes, cada uno dentro de un convenio."
-        actions={<Button onClick={() => setEditing('new')}><Plus size={16} /> Nueva institución</Button>} />
+        actions={can([UI.instituciones], 'add') && <Button onClick={() => setEditing('new')}><Plus size={16} /> Nueva institución</Button>} />
       <div className="mb-3 flex flex-wrap gap-2">
         <div className="relative w-full max-w-md">
           <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
@@ -65,14 +67,14 @@ export default function Workcenters() {
                 <td className="max-w-64 truncate px-3 py-2 text-slate-600" title={w.address ?? ''}>{w.address || '—'}</td>
                 <td className="max-w-48 truncate px-3 py-2 text-slate-600" title={w.reference ?? ''}>{w.reference || '—'}</td>
                 <td className="px-3 py-2 text-right tabular-nums">
-                  {w.teachers > 0
+                  {w.teachers > 0 && !can([UI.docentes]) ? w.teachers : w.teachers > 0
                     ? <Link to={`/bd/docentes?institucion=${w.id}`} className="inline-flex items-center gap-1 text-brand-700 hover:underline"><Users size={13} /> {w.teachers}</Link>
                     : '—'}
                 </td>
                 <td className="px-3 py-2">
                   <div className="flex justify-end gap-1">
-                    <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(w)} title="Editar"><Pencil size={15} /></button>
-                    {w.teachers === 0 && <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setDeleting(w)} title="Eliminar"><Trash2 size={15} /></button>}
+                    {can([UI.instituciones], 'edit') && <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(w)} title="Editar"><Pencil size={15} /></button>}
+                    {w.teachers === 0 && can([UI.instituciones], 'delete') && <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setDeleting(w)} title="Eliminar"><Trash2 size={15} /></button>}
                   </div>
                 </td>
               </tr>

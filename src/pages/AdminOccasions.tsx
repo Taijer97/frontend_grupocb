@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, Plus, RotateCcw, Save, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, ErrorBox, Input, PageHeader, Select } from '../components/ui'
+import { useTabDirty } from '../lib/tabs'
+import { useDraft } from '../lib/useDraft'
 import { api } from '../lib/api'
 import { previewOccasion, THEMES, type Occasion, type OccasionMode, type OccasionsConfig, type OccasionsOut } from '../lib/occasions'
 import { useCan, UI } from '../lib/permissions'
@@ -22,18 +24,19 @@ export default function AdminOccasions() {
   const nav = useNavigate()
   const editable = useCan()([UI.menuInicio], 'edit')
   const q = useQuery({ queryKey: ['admin-occasions'], queryFn: () => api<OccasionsOut>('/admin/occasions') })
-  const [cfg, setCfg] = useState<OccasionsConfig | null>(null)
-  const saved = q.data ? { enabled: q.data.enabled, items: q.data.items } : null
-  useEffect(() => { if (q.data) setCfg({ enabled: q.data.enabled, items: q.data.items }) }, [q.data])
+  const saved = useMemo<OccasionsConfig | undefined>(() => (q.data ? { enabled: q.data.enabled, items: q.data.items } : undefined), [q.data])
+  const [cfg, setCfg] = useDraft<OccasionsConfig | null>(saved, null)
+  const dirty = !!cfg && JSON.stringify(cfg) !== JSON.stringify(saved)
+  useTabDirty(dirty)
   const save = useMutation({
     mutationFn: () => api<OccasionsOut>('/admin/occasions', { method: 'PUT', body: cfg }),
     onSuccess: (d) => {
+      setCfg({ enabled: d.enabled, items: d.items })
       qc.setQueryData(['admin-occasions'], d); qc.invalidateQueries({ queryKey: ['occasions'] })
       toast.success('Fechas especiales guardadas', d.active ? `Hoy se ve: ${d.active.name}` : 'Hoy no hay adornos')
     },
   })
   if (!cfg) return <><PageHeader title="Fechas especiales" /><ErrorBox error={q.error} /></>
-  const dirty = JSON.stringify(cfg) !== JSON.stringify(saved)
   const set = (i: number, patch: Partial<Occasion>) => setCfg({ ...cfg, items: cfg.items.map((o, j) => (j === i ? { ...o, ...patch } : o)) })
   const add = () => setCfg({ ...cfg, items: [...cfg.items, { key: `propia_${Date.now()}`, name: 'Aniversario', theme: 'fiesta', start: '01-01', end: '01-01', mode: 'auto', message: '', custom: true }] })
   const preview = (o: Occasion) => {

@@ -54,12 +54,13 @@ export default function ExpensePeriods() {
     qc.invalidateQueries({ queryKey: ['expense-periods'] })
     qc.invalidateQueries({ queryKey: ['expenses'] })
     qc.invalidateQueries({ queryKey: ['expense-report'] })
+    qc.invalidateQueries({ queryKey: ['petty-cash'] })
   }
 
   return (
     <>
       <PageHeader title="Rendiciones de gastos"
-        subtitle="A fin de mes, cada sede envía sus gastos al gerente. Al enviarla, los gastos del mes quedan bloqueados; el gerente la observa o registra el reembolso y cierra el mes." />
+        subtitle="A fin de mes, cada sede envía sus gastos al gerente. Al enviarla, los gastos del mes quedan bloqueados; el gerente la observa o registra el reembolso y cierra el mes. Lo pagado con caja chica no se rinde aquí." />
 
       <div className="mb-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
         <Field label="Año" className="sm:w-32">
@@ -103,7 +104,7 @@ export default function ExpensePeriods() {
           </thead>
           <tbody>
             {list.isPending ? <SkeletonRows cols={6} /> : rows.length === 0 ? (
-              <EmptyRow cols={6}>{st ? 'No hay rendiciones con ese estado.' : `No hay gastos registrados en ${year}.`}</EmptyRow>
+              <EmptyRow cols={6}>{st ? 'No hay rendiciones con ese estado.' : `No hay gastos por reembolsar en ${year}.`}</EmptyRow>
             ) : rows.map((r) => {
               const b = monthBounds(r.year, r.month)
               const isCurrent = `${r.year}-${String(r.month).padStart(2, '0')}` === monthRange().to.slice(0, 7)
@@ -129,7 +130,7 @@ export default function ExpensePeriods() {
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap justify-end gap-1.5">
-                      <Link to={`/gastos/reporte?desde=${b.from}&hasta=${b.to}&tienda=${r.store_id}&rendicion=1`}>
+                      <Link to={`/gastos/reporte?desde=${b.from}&hasta=${b.to}&tienda=${r.store_id}&rendicion=1&forma=REEMBOLSO`}>
                         <Button variant="secondary" className="!h-8 !px-2.5 !text-xs"><FileText size={14} /> Reporte</Button>
                       </Link>
                       {open && canSend && r.count > 0 && (

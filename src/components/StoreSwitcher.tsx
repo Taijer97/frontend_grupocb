@@ -31,13 +31,13 @@ export default function StoreSwitcher() {
 
   if (choices <= 1) {
     return (
-      <span className="hidden items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 md:flex" title="Tu tienda designada">
+      <span data-tour="store" className="hidden items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 md:flex" title="Tu tienda designada">
         <Store size={14} className="text-brand-600" /> {label}
       </span>
     )
   }
   return (
-    <label className="relative flex min-w-0 items-center" title="Tienda con la que trabajas: solo ves su stock y sus ventas (los créditos se ven de todas las sedes)">
+    <label data-tour="store" className="relative flex min-w-0 items-center" title="Tienda con la que trabajas: solo ves su stock y sus ventas (los créditos se ven de todas las sedes)">
       <Store size={14} className="pointer-events-none absolute left-2.5 text-brand-600" />
       <select value={d.active ?? ''} disabled={set.isPending} aria-label="Tienda"
         onChange={(e) => set.mutate(e.target.value === '' ? null : Number(e.target.value))}

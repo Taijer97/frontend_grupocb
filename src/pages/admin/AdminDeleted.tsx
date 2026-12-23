@@ -30,7 +30,7 @@ export default function AdminDeleted() {
     <>
       <PageHeader title="Registros eliminados"
         subtitle="Las eliminaciones de contratos y anulaciones de compras se piden y aquí un administrador las aprueba o rechaza" />
-      <div className="mb-3 inline-flex flex-wrap rounded-lg border border-slate-200 bg-surface p-0.5 text-sm" role="tablist">
+      <div data-tour="elim-pestanas" className="mb-3 inline-flex flex-wrap rounded-lg border border-slate-200 bg-surface p-0.5 text-sm" role="tablist">
         {TABS.map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 ${tab === t.key ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
@@ -41,7 +41,7 @@ export default function AdminDeleted() {
           </button>
         ))}
       </div>
-      {tab === 'pending' && <Requests status="PENDING" />}
+      {tab === 'pending' && <div data-tour="elim-lista"><Requests status="PENDING" /></div>}
       {tab === 'history' && <Requests status="DONE" />}
       {tab === 'deleted' && <Deleted />}
     </>

@@ -1,13 +1,14 @@
 import {
-  BadgePercent, BarChart3, Banknote, Receipt, Boxes, FileText, HandCoins, LayoutDashboard, Package, ShieldCheck, ShoppingCart, Users, Warehouse, type LucideIcon,
+  BadgePercent, BarChart3, Banknote, CodeXml, Receipt, Boxes, FileText, HandCoins, LayoutDashboard, Package, ShieldCheck, ShoppingCart, Users, Warehouse, type LucideIcon,
 } from 'lucide-react'
-import { ADMIN_SCREENS, MANAGER_SCREENS, UI } from './permissions'
+import { MANAGER_SCREENS, UI } from './permissions'
 
 export interface MenuItem {
   label: string
   path: string
   ready?: boolean // true = ya migrado al sistema nuevo
   ui?: readonly number[] // pantallas (userinterface) que dan permiso de verla; sin ui = todos
+  action?: 'add' // formularios de registro: además de «ver» piden «agregar»
 }
 
 export interface MenuGroup {
@@ -44,9 +45,9 @@ export const MENU: MenuGroup[] = [
     label: 'Créditos',
     icon: HandCoins,
     items: [
-      { label: 'Reg. contrato', path: '/creditos/contrato', ready: true, ui: [UI.contrato] },
-      { label: 'Reg. venta con boleta', path: '/creditos/venta-boleta', ready: true, ui: [UI.ventaBoleta] },
-      { label: 'Reg. venta con factura', path: '/creditos/venta-factura', ready: true, ui: [UI.ventaFactura] },
+      { label: 'Reg. contrato', path: '/creditos/contrato', ready: true, ui: [UI.contrato], action: 'add' },
+      { label: 'Reg. venta con boleta', path: '/creditos/venta-boleta', ready: true, ui: [UI.ventaBoleta], action: 'add' },
+      { label: 'Reg. venta con factura', path: '/creditos/venta-factura', ready: true, ui: [UI.ventaFactura], action: 'add' },
       { label: 'Créditos', path: '/creditos', ready: true, ui: [UI.creditos] },
       { label: 'Ventas', path: '/creditos/ventas', ready: true, ui: [UI.ventas] },
       { label: 'Evaluación crediticia', path: '/creditos/evaluacion', ready: true, ui: [UI.creditos, UI.contrato] },
@@ -92,7 +93,7 @@ export const MENU: MenuGroup[] = [
     icon: Boxes,
     items: [
       { label: 'Préstamos', path: '/prestamos', ready: true, ui: [UI.prestamos] },
-      { label: 'Nuevo préstamo', path: '/prestamos/nuevo', ready: true, ui: [UI.prestamos] },
+      { label: 'Nuevo préstamo', path: '/prestamos/nuevo', ready: true, ui: [UI.prestamos], action: 'add' },
       { label: 'Procesar pagos', path: '/prestamos/procesar', ready: true, ui: [UI.prestamosPagos] },
       { label: 'Gestión de pagos', path: '/prestamos/pagos', ready: true, ui: [UI.prestamosPagos] },
       { label: 'Reestructuración de deuda', path: '/prestamos/reestructuracion', ui: [UI.reestructuracion] },
@@ -102,7 +103,7 @@ export const MENU: MenuGroup[] = [
     label: 'Administración',
     icon: ShieldCheck,
     items: [
-      { label: 'Resumen', path: '/admin', ready: true, ui: ADMIN_SCREENS },
+      { label: 'Resumen', path: '/admin', ready: true, ui: MANAGER_SCREENS },
       { label: 'Usuarios', path: '/admin/usuarios', ready: true, ui: [UI.usuarios] },
       { label: 'Roles', path: '/admin/roles', ready: true, ui: [UI.roles] },
       { label: 'Permisos', path: '/admin/permisos', ready: true, ui: [UI.permisos] },
@@ -129,7 +130,16 @@ export const MENU: MenuGroup[] = [
     items: [
       { label: 'Gastos de oficina', path: '/gastos', ready: true, ui: [UI.gastos] },
       { label: 'Rendiciones', path: '/gastos/rendiciones', ready: true, ui: [UI.gastos, ...MANAGER_SCREENS] },
+      { label: 'Caja chica', path: '/gastos/caja-chica', ready: true, ui: [UI.gastos, ...MANAGER_SCREENS] },
       { label: 'Categorías de gasto', path: '/gastos/categorias', ready: true, ui: [UI.gastos] },
+    ],
+  },
+  {
+    label: 'Desarrollador',
+    icon: CodeXml,
+    items: [
+      { label: 'Estado de apartados', path: '/desarrollador/apartados', ready: true, ui: [UI.estadoApartados] },
+      { label: 'Auditoría', path: '/desarrollador/auditoria', ready: true, ui: [UI.auditoria] },
     ],
   },
 ]
@@ -149,12 +159,26 @@ export const QUICK_ACTIONS: { label: string; path: string; hint: string; ui: rea
 export function screensFor(pathname: string): readonly number[] | undefined {
   const quick = QUICK_ACTIONS.find((a) => a.path === pathname)
   if (quick) return quick.ui
+  return itemFor(pathname)?.ui
+}
+
+/** Apartado del menú al que pertenece una ruta: /compras/nueva → Compras. */
+export function itemFor(pathname: string): MenuItem | undefined {
   let best: MenuItem | undefined
   for (const g of MENU) for (const i of g.items) {
     if (i.path === '/') continue
     if ((pathname === i.path || pathname.startsWith(i.path + '/')) && (!best || i.path.length > best.path.length)) best = i
   }
-  return best?.ui
+  return best
+}
+
+/** Acción que pide una ruta además de «ver»: los formularios de registro necesitan «agregar». */
+export function actionFor(pathname: string): 'view' | 'add' {
+  const quick = QUICK_ACTIONS.find((a) => a.path === pathname)
+  // las acciones que solo llevan a una pantalla de consulta (p. ej. Procesar pagos) se abren con «ver»
+  if (quick && !MENU.some((g) => g.items.some((i) => i.path === pathname))) return quick.action
+  for (const g of MENU) for (const i of g.items) if (i.path === pathname) return i.action ?? 'view'
+  return 'view'
 }
 
 /** Título de la página según la ruta (para la pestaña del navegador). */

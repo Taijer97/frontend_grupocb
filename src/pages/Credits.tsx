@@ -14,6 +14,7 @@ import { downloadFile } from '../lib/download'
 import { fmtDate, money } from '../lib/format'
 import { toast } from '../lib/toast'
 import type { ApiList, CreditSummary, Named } from '../lib/types'
+import { UI, useCan } from '../lib/permissions'
 
 /*
  * Créditos › Créditos, con la tabla del sistema anterior: las mismas columnas (unas visibles y otras para
@@ -119,6 +120,7 @@ const PREFS_KEY = 'gnsis.credits.table'
 const DEFAULT_PREFS = defaultPrefs(COLUMNS, 'cus_name')
 
 export default function Credits() {
+  const can = useCan()
   const stores = useAllStores() // todas las sedes, aunque el usuario trabaje en una tienda
   const agreements = useAgreements()
   const methods = usePaymentMethods()
@@ -186,7 +188,7 @@ export default function Credits() {
   return (
     <>
       <PageHeader title="Créditos"
-        actions={<Link to="/creditos/contrato"><Button><Plus size={16} /> Registrar contrato</Button></Link>} />
+        actions={can([UI.contrato], 'add') && <Link to="/creditos/contrato"><Button><Plus size={16} /> Registrar contrato</Button></Link>} />
 
       <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex gap-2 lg:col-span-2">

@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Trash2 } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { isoDate } from '../lib/format'
+import { useLeaveTab } from '../lib/tabs'
 import ProductPicker from '../components/ProductPicker'
 import RegisterProgress from '../components/RegisterProgress'
 import { Button, EmptyRow, ErrorBox, Field, Input, PageHeader, Select } from '../components/ui'
 import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import { useLocations } from '../lib/catalog'
 import type { ApiList, AvailableUnit, Product, StockRow } from '../lib/types'
 import { useAfterStamp, withMinTime } from '../lib/registerProgress'
@@ -18,15 +21,22 @@ interface Line {
   unitIds: number[]
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
 
 export default function NewTransfer() {
-  const navigate = useNavigate()
+  const leave = useLeaveTab()
   const qc = useQueryClient()
   const locations = useLocations()
+  const { user } = useAuth()
+  const scope = useQuery({
+    queryKey: ['auth-store', user?.id],
+    queryFn: () => api<{ data: { stores: { id: number }[]; can_all: boolean } }>('/auth/store').then((r) => r.data),
+    staleTime: Infinity,
+  })
+  // Se saca stock de los almacenes y de las tiendas propias; de las demás, solo quien ve todas (el servidor lo exige)
+  const origins = locations.data?.filter((l) => l.store_id === null || scope.data?.can_all || scope.data?.stores.some((s) => s.id === l.store_id))
   const [fromId, setFromId] = useState('')
   const [toId, setToId] = useState('')
-  const [date, setDate] = useState(today)
+  const [date, setDate] = useState(isoDate)
   const [note, setNote] = useState('')
   const [lines, setLines] = useState<Line[]>([])
   const [nextKey, setNextKey] = useState(1)
@@ -53,7 +63,7 @@ export default function NewTransfer() {
     onError: () => top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), // el motivo sale arriba
     onSuccess: () => {
       for (const k of ['transfers', 'stock', 'stock-units', 'stock-monitor', 'stock-flow', 'units']) qc.invalidateQueries({ queryKey: [k] })
-      afterStamp(() => navigate('/compras/movimientos'))
+      afterStamp(() => leave('/compras/movimientos'))
     },
   })
 
@@ -67,11 +77,11 @@ export default function NewTransfer() {
         actions={<Link to="/compras/movimientos"><Button variant="secondary" type="button"><ArrowLeft size={16} /> Volver</Button></Link>} />
       <ErrorBox error={save.error} />
 
-      <section className="mb-4 grid items-end gap-3 rounded-xl border border-slate-200 bg-surface shadow-card p-4 sm:grid-cols-[1fr_auto_1fr]">
+      <section data-tour="mov-datos" className="mb-4 grid items-end gap-3 rounded-xl border border-slate-200 bg-surface shadow-card p-4 sm:grid-cols-[1fr_auto_1fr]">
         <Field label="Desde (origen) *">
           <Select required value={fromId} onChange={(e) => changeOrigin(e.target.value)}>
             <option value="">— Elegir —</option>
-            {locations.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            {origins?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </Select>
         </Field>
         <ArrowRight className="mb-2 hidden text-slate-400 sm:block" />
@@ -86,7 +96,7 @@ export default function NewTransfer() {
         <Field label="Nota"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej.: reposición de tienda" /></Field>
       </section>
 
-      <section className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card">
+      <section data-tour="mov-productos" className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card">
         <div className="border-b border-slate-200 p-3">
           {fromId ? (
             <ProductPicker onPick={(p) => {

@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { Button, ErrorBox, Input, PageHeader, Select } from '../components/ui'
 import { api } from '../lib/api'
 import { useEmployees, useStores } from '../lib/catalog'
-import { fmtDate, money } from '../lib/format'
+import { fmtDate, money, isoDate } from '../lib/format'
 import type { ApiResponse } from '../lib/types'
 
 /*
@@ -24,7 +24,6 @@ type Analysis = {
 }
 
 // ---------- periodo ----------
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const PRESETS: { value: string; label: string; range: (t: Date) => [Date, Date] }[] = [
   { value: 'month', label: 'Este mes', range: (t) => [new Date(t.getFullYear(), t.getMonth(), 1), t] },
   { value: 'prev_month', label: 'Mes anterior', range: (t) => [new Date(t.getFullYear(), t.getMonth() - 1, 1), new Date(t.getFullYear(), t.getMonth(), 0)] },
@@ -35,7 +34,7 @@ const PRESETS: { value: string; label: string; range: (t: Date) => [Date, Date] 
 ]
 const presetRange = (value: string, today = new Date()) => {
   const [a, b] = PRESETS.find((p) => p.value === value)!.range(today)
-  return { from: iso(a), to: iso(b) }
+  return { from: isoDate(a), to: isoDate(b) }
 }
 
 // ---------- formatos ----------
@@ -93,7 +92,7 @@ export default function SalesAnalytics() {
     if (!d?.last_sale_date) return
     const last = new Date(`${d.last_sale_date}T12:00:00`)
     setPreset('custom')
-    setRange({ from: iso(new Date(last.getFullYear(), last.getMonth() - 11, 1)), to: d.last_sale_date })
+    setRange({ from: isoDate(new Date(last.getFullYear(), last.getMonth() - 11, 1)), to: d.last_sale_date })
   }
 
   return (

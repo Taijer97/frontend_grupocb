@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Trash2 } from 'lucide-react'
 import { useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { useLeaveTab } from '../lib/tabs'
 import { Button, EmptyRow, ErrorBox, Field, Input, PageHeader, Select, useDebounced } from '../components/ui'
 import { api } from '../lib/api'
 import { useCurrencies, useLocations, useTrackingTemplates } from '../lib/catalog'
-import { money } from '../lib/format'
+import { money, isoDate } from '../lib/format'
 import ProductPicker from '../components/ProductPicker'
 import RegisterProgress from '../components/RegisterProgress'
 import type { ApiList, ApiResponse, Buy, Product, Supplier, TrackingTemplate } from '../lib/types'
@@ -34,10 +35,9 @@ function lineTotals(price: number, qty: number, mode: TaxMode) {
   return { subtotal: amount, tax, total: r2(amount + tax) }
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
 
 export default function NewBuy() {
-  const navigate = useNavigate()
+  const leave = useLeaveTab()
   const qc = useQueryClient()
   const locations = useLocations()
   const currencies = useCurrencies()
@@ -47,7 +47,7 @@ export default function NewBuy() {
   const [voucherType, setVoucherType] = useState<'I' | 'T'>('I')
   const [series, setSeries] = useState('')
   const [num, setNum] = useState('')
-  const [date, setDate] = useState(today)
+  const [date, setDate] = useState(isoDate)
   const [currencyId, setCurrencyId] = useState(1)
   const [rate, setRate] = useState('1.00')
   const [taxMode, setTaxMode] = useState<TaxMode>('free')
@@ -108,7 +108,7 @@ export default function NewBuy() {
     onError: () => top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), // el motivo sale arriba
     onSuccess: () => {
       for (const k of ['buys', 'stock', 'stock-units', 'stock-monitor', 'stock-flow', 'units']) qc.invalidateQueries({ queryKey: [k] })
-      afterStamp(() => navigate('/compras'))
+      afterStamp(() => leave('/compras'))
     },
   })
 
@@ -122,7 +122,7 @@ export default function NewBuy() {
       <PageHeader title="Nueva compra" actions={<Link to="/compras"><Button variant="secondary" type="button"><ArrowLeft size={16} /> Volver</Button></Link>} />
       <ErrorBox error={save.error} />
 
-      <section className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-surface shadow-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section data-tour="compra-datos" className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-surface shadow-card p-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Ingresa a (ubicación) *" className="lg:col-span-2">
           <Select required value={locationId} onChange={(e) => setLocationId(e.target.value)}>
             <option value="">— Elegir almacén o tienda —</option>
@@ -167,7 +167,7 @@ export default function NewBuy() {
         <Field label="Nota"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       </section>
 
-      <section className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card">
+      <section data-tour="compra-productos" className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card">
         <div className="border-b border-slate-200 p-3"><ProductPicker onPick={addProduct} /></div>
         <div className="overflow-x-auto">
           <table className="rtable w-full text-sm">

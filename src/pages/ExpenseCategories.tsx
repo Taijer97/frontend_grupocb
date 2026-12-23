@@ -3,6 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Plus, Save, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, ErrorBox, Input, PageHeader } from '../components/ui'
+import { useTabDirty } from '../lib/tabs'
 import { api } from '../lib/api'
 import { useExpenseCategories, type ExpenseCategory } from '../lib/expenses'
 import { UI, useCan } from '../lib/permissions'
@@ -20,6 +21,7 @@ export default function ExpenseCategories() {
   const q = useExpenseCategories()
   const [rows, setRows] = useState<Row[]>([])
   const [dirty, setDirty] = useState(false)
+  useTabDirty(dirty)
   useEffect(() => { if (q.data && !dirty) setRows(q.data.map((c) => ({ id: c.id, name: c.name, active: c.active }))) }, [q.data, dirty])
 
   const change = (fn: (rs: Row[]) => Row[]) => { setRows(fn); setDirty(true) }

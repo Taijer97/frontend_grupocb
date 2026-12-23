@@ -6,8 +6,10 @@ import { api } from '../lib/api'
 import { useManufacturers } from '../lib/catalog'
 import type { Manufacturer } from '../lib/types'
 import { toast } from '../lib/toast'
+import { UI, useCan } from '../lib/permissions'
 
 export default function Manufacturers() {
+  const can = useCan()
   const qc = useQueryClient()
   const list = useManufacturers()
   const [filter, setFilter] = useState('')
@@ -27,7 +29,7 @@ export default function Manufacturers() {
 
   return (
     <>
-      <PageHeader title="Fabricantes" actions={<Button onClick={() => setEditing('new')}><Plus size={16} /> Nuevo fabricante</Button>} />
+      <PageHeader title="Fabricantes" actions={can([UI.fabricantes], 'add') && <Button onClick={() => setEditing('new')}><Plus size={16} /> Nuevo fabricante</Button>} />
       <Input className="mb-3 max-w-sm" placeholder="Filtrar…" value={filter} onChange={(e) => setFilter(e.target.value)} />
       <ErrorBox error={list.error ?? del.error} />
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-card">
@@ -42,8 +44,8 @@ export default function Manufacturers() {
                 <td className="px-3 py-2"><Badge ok={m.active}>{m.active ? 'Activo' : 'Inactivo'}</Badge></td>
                 <td className="px-3 py-2">
                   <div className="flex justify-end gap-1">
-                    <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(m)} title="Editar"><Pencil size={15} /></button>
-                    <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setDeleting(m)} title="Eliminar"><Trash2 size={15} /></button>
+                    {can([UI.fabricantes], 'edit') && <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(m)} title="Editar"><Pencil size={15} /></button>}
+                    {can([UI.fabricantes], 'delete') && <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setDeleting(m)} title="Eliminar"><Trash2 size={15} /></button>}
                   </div>
                 </td>
               </tr>

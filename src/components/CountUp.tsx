@@ -23,7 +23,7 @@ export default function CountUp({ text }: { text: string }) {
     const t0 = performance.now()
     let raf = 0
     const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / DURATION)
+      const k = Math.min(1, Math.max(0, (t - t0) / DURATION)) // el primer cuadro puede ser anterior a t0
       const eased = 1 - (1 - k) ** 3
       from.current = start + (target - start) * eased
       setShown(from.current)

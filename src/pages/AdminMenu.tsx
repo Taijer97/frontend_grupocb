@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, EyeOff, RotateCcw, Save } from 'lucide-react'
-import { useEffect, useState } from 'react'
 import { Button, ErrorBox, Input, PageHeader } from '../components/ui'
 import { api } from '../lib/api'
 import { MENU } from '../lib/menu'
-import { EMPTY_MENU_CONFIG, type MenuConfig } from '../lib/menuConfig'
+import { alwaysVisible, EMPTY_MENU_CONFIG, type MenuConfig } from '../lib/menuConfig'
 import { useCan, UI } from '../lib/permissions'
+import { useTabDirty } from '../lib/tabs'
 import { toast } from '../lib/toast'
+import { useDraft } from '../lib/useDraft'
 
 /** Administración › Menú de inicio: ocultar o renombrar opciones del menú lateral para todos los usuarios. */
 export default function AdminMenu() {
@@ -14,13 +15,13 @@ export default function AdminMenu() {
   const can = useCan()
   const editable = can([UI.menuInicio], 'edit')
   const q = useQuery({ queryKey: ['admin-menu'], queryFn: () => api<MenuConfig>('/admin/menu') })
-  const [cfg, setCfg] = useState<MenuConfig>(EMPTY_MENU_CONFIG)
-  useEffect(() => { if (q.data) setCfg(q.data) }, [q.data])
+  const [cfg, setCfg] = useDraft<MenuConfig>(q.data, EMPTY_MENU_CONFIG)
   const save = useMutation({
     mutationFn: () => api<MenuConfig>('/admin/menu', { method: 'PUT', body: cfg }),
-    onSuccess: (d) => { qc.setQueryData(['admin-menu'], d); qc.invalidateQueries({ queryKey: ['menu-config'] }); toast.success('Menú guardado', 'Los cambios se ven al instante para todos') },
+    onSuccess: (d) => { setCfg(d); qc.setQueryData(['admin-menu'], d); qc.invalidateQueries({ queryKey: ['menu-config'] }); toast.success('Menú guardado', 'Los cambios se ven al instante para todos') },
   })
   const dirty = JSON.stringify(cfg) !== JSON.stringify(q.data ?? EMPTY_MENU_CONFIG)
+  useTabDirty(dirty)
   const toggle = (path: string) => setCfg((c) => ({ ...c, hidden: c.hidden.includes(path) ? c.hidden.filter((p) => p !== path) : [...c.hidden, path] }))
   const rename = (path: string, v: string) => setCfg((c) => {
     const labels = { ...c.labels }
@@ -44,7 +45,7 @@ export default function AdminMenu() {
             <ul className="divide-y divide-slate-100">
               {g.items.map((i) => {
                 const hidden = cfg.hidden.includes(i.path)
-                const locked = i.path === '/admin/menu'
+                const locked = alwaysVisible(i.path)
                 return (
                   <li key={i.path} className={`flex items-center gap-2 px-4 py-2 ${hidden ? 'opacity-60' : ''}`}>
                     <button type="button" disabled={!editable || locked} onClick={() => toggle(i.path)}

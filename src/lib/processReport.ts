@@ -1,3 +1,4 @@
+import { REPORT_KEY } from './cache'
 import { MONTHS, fmtDate, money } from './format'
 import type { PendingInstallment, ProcessLine, ProcessResult, UgelImport } from './types'
 
@@ -198,17 +199,18 @@ export function buildProcessReport({ result, imported, unprocessed, period, scop
   }
 }
 
-const STORE_KEY = 'gnsis.lastProcessReport'
+// Trae nombres, DNI y montos: dura lo que esta pestaña y se borra al cerrar sesión (wipeCache)
+const STORE_KEY = REPORT_KEY
 
 const keyOf = (mode: 'credit' | 'loan') => (mode === 'loan' ? `${STORE_KEY}.loans` : STORE_KEY)
 
 export function saveProcessReport(r: ProcessReport, mode: 'credit' | 'loan' = 'credit') {
-  try { localStorage.setItem(keyOf(mode), JSON.stringify(r)) } catch { /* sin espacio: el reporte se ve igual en pantalla */ }
+  try { sessionStorage.setItem(keyOf(mode), JSON.stringify(r)) } catch { /* sin espacio: el reporte se ve igual en pantalla */ }
 }
 
 export function loadProcessReport(mode: 'credit' | 'loan' = 'credit'): ProcessReport | null {
   try {
-    const r = JSON.parse(localStorage.getItem(keyOf(mode)) ?? 'null')
+    const r = JSON.parse(sessionStorage.getItem(keyOf(mode)) ?? 'null')
     return r?.version === 2 ? r : null
   } catch { return null }
 }

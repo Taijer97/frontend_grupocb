@@ -20,3 +20,7 @@ export const htmlToText = (html: string | null | undefined) => {
 }
 
 export const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Setiembre', 'Octubre', 'Noviembre', 'Diciembre']
+
+/** Fecha AAAA-MM-DD según el reloj del equipo. No usar toISOString(): da la hora UTC y en Perú, desde las 7 p. m., ya es mañana. */
+export const isoDate = (d: Date = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

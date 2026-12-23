@@ -2,8 +2,9 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Building2, Check, Eye, EyeOff, KeyRound, ShieldCheck, UserRound } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Button, ErrorBox, Field, Input, PageHeader } from '../components/ui'
+import { useTabDirty } from '../lib/tabs'
 import { api, tokenStore } from '../lib/api'
-import { useAuth } from '../lib/auth'
+import { MIN_PASSWORD, useAuth } from '../lib/auth'
 import { fmtDate } from '../lib/format'
 import { toast } from '../lib/toast'
 
@@ -100,6 +101,7 @@ function PersonalForm({ data, onSaved }: { data: ProfileData; onSaved: () => voi
   const { refresh } = useAuth()
   const [f, setF] = useState<Editable>(() => toForm(data))
   const dirty = JSON.stringify(f) !== JSON.stringify(toForm(data))
+  useTabDirty(dirty)
   const save = useMutation({
     mutationFn: () => api('/auth/profile', { method: 'PUT', body: { ...f, phone_mobile: f.phone_mobile || null } }),
     onSuccess: async () => {
@@ -144,12 +146,12 @@ function PasswordForm() {
   const [confirm, setConfirm] = useState('')
   const [show, setShow] = useState(false)
   const mismatch = confirm !== '' && next !== confirm
-  const tooShort = next !== '' && next.length < 6
+  const tooShort = next !== '' && next.length < MIN_PASSWORD
   const save = useMutation({
     mutationFn: () => api<{ data: { access_token: string } | null }>('/auth/password', { method: 'PUT', body: { current, new: next } }),
     onSuccess: (r) => {
       if (r.data?.access_token) tokenStore.set(r.data.access_token)
-      toast.success('Contraseña cambiada', 'Úsala la próxima vez que inicies sesión.')
+      toast.success('Contraseña cambiada', 'Se cerró tu sesión en los demás equipos. Úsala la próxima vez que entres.')
       setCurrent(''); setNext(''); setConfirm('')
     },
   })
@@ -163,8 +165,8 @@ function PasswordForm() {
       <form onSubmit={submit} className="space-y-3">
         <ErrorBox error={save.error} />
         <Field label="Contraseña actual"><Input type={type} value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required /></Field>
-        <Field label="Nueva contraseña" error={tooShort ? 'Mínimo 6 caracteres' : undefined}>
-          <Input type={type} value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required minLength={6} maxLength={64} />
+        <Field label="Nueva contraseña" error={tooShort ? `Mínimo ${MIN_PASSWORD} caracteres` : undefined}>
+          <Input type={type} value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required minLength={MIN_PASSWORD} maxLength={64} />
         </Field>
         <Field label="Repetir nueva contraseña" error={mismatch ? 'No coincide' : undefined}>
           <Input type={type} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />

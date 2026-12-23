@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLeaveTab, useTabDirty } from '../lib/tabs'
 import RegisterProgress from '../components/RegisterProgress'
 import { CustomerPicker } from '../components/SaleLines'
 import { Button, ErrorBox, Field, Input, PageHeader, Select, useDebounced } from '../components/ui'
@@ -19,7 +19,7 @@ interface Info {
 interface Quote { interest_total: string; total_amount: string; monthly_installment: string; rows: { num: number; due_date: string; capital: string; interest: string; total: string }[] }
 
 export default function NewPLoan() {
-  const nav = useNavigate()
+  const nav = useLeaveTab()
   const qc = useQueryClient()
   const methods = usePaymentMethods()
   const [customer, setCustomer] = useState<Customer | null>(null)
@@ -55,6 +55,7 @@ export default function NewPLoan() {
       afterStamp(() => nav(`/prestamos?ver=${r.data.id}`))
     },
   })
+  useTabDirty(customer !== null || f.amount !== '')
   const i = info.data
   const overLimit = i?.credit_limit != null && Number(i.credit_limit) > 0 && Number(f.amount) > Number(i.credit_limit)
 

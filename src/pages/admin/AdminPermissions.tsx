@@ -3,6 +3,7 @@ import { ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button, ErrorBox, Field, PageHeader, Select } from '../../components/ui'
+import { useTabDirty } from '../../lib/tabs'
 import { api } from '../../lib/api'
 import { UI, useCan } from '../../lib/permissions'
 import { toast } from '../../lib/toast'
@@ -34,6 +35,7 @@ export default function AdminPermissions() {
   const [draft, setDraft] = useState<{ role: number; m: Matrix } | null>(null)
   const matrix = draft?.role === roleId ? draft.m : loaded
   const dirty = draft?.role === roleId && JSON.stringify(norm(draft.m)) !== JSON.stringify(norm(loaded))
+  useTabDirty(dirty)
 
   // Módulos (hijos de la raíz) con sus pantallas; los grupos intermedios también son pantallas con permiso
   const tree = useMemo(() => {
@@ -60,7 +62,7 @@ export default function AdminPermissions() {
   const save = useMutation({
     mutationFn: () => api<ApiList<PermRow>>(`/admin/roles/${roleId}/permissions`, { method: 'PUT', body: Object.values(matrix) }),
     onSuccess: (r) => {
-      toast.success('Permisos guardados', 'Los usuarios con este rol los verán al volver a entrar o recargar la página')
+      toast.success('Permisos guardados', 'Se aplican al momento a los usuarios con este rol')
       qc.setQueryData(['admin', 'permissions', roleId], r.data)
       setDraft(null)
     },
@@ -76,7 +78,7 @@ export default function AdminPermissions() {
           </div>
         )} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Field label="Rol" className="w-64">
+        <div data-tour="permisos-rol"><Field label="Rol" className="w-64">
           <Select value={roleId || ''} onChange={(e) => {
             if (dirty && !confirm('Hay cambios sin guardar. ¿Descartarlos?')) return
             setDraft(null)
@@ -84,7 +86,7 @@ export default function AdminPermissions() {
           }}>
             {roles.data?.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </Select>
-        </Field>
+        </Field></div>
         {role?.is_admin && (
           <p className="flex items-center gap-1.5 pb-2 text-sm text-slate-600">
             <ShieldCheck size={16} className="text-brand-600" /> El rol Administrador siempre tiene todos los permisos.
@@ -94,7 +96,7 @@ export default function AdminPermissions() {
       </div>
       <ErrorBox error={roles.error ?? screens.error ?? perms.error ?? save.error} />
 
-      <div className="space-y-4">
+      <div data-tour="permisos-tabla" className="space-y-4">
         {tree.map(({ module, items }) => {
           const ids = [module.id, ...items.map((i) => i.s.id)]
           return (

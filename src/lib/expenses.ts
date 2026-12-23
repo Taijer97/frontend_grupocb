@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
+import { money } from './format'
 import type { ApiList } from './types'
 
 /** Gastos de oficina por sede (módulo «Gastos»). */
@@ -29,6 +30,92 @@ export interface Expense {
   void_reason: string | null
   void_by: string | null
   void_time: string | null
+  mode: WorkMode
+  move_id: number | null // reposición o cierre de caja que lo incluye: ya no se cambia
+}
+
+/** Cómo trabaja la sede: rinde el mes y se le reembolsa, o gasta de un fondo que se repone. */
+export type WorkMode = 'REEMBOLSO' | 'CAJA'
+export interface PettyMove {
+  id: number
+  store_id: number
+  store_name: string
+  type: string
+  status: 'PENDIENTE' | 'HECHO' | 'OBSERVADO'
+  amount: string
+  date: string | null
+  method: PayMethod | null
+  reference: string | null
+  note: string | null
+  observation: string | null
+  add_by: string | null
+  add_time: string
+  decided_by: string | null
+  decided_time: string | null
+}
+export interface PettyMoveDetail extends PettyMove { expenses: Expense[] }
+export interface PettyBox {
+  store_id: number
+  store_name: string
+  mode: WorkMode
+  fund: string
+  opened_on: string | null
+  balance: string
+  to_replenish: string
+  to_replenish_count: number
+  pending: PettyMove | null
+  observed: PettyMove | null
+  count: CashCount | null // último arqueo de esta caja
+}
+/** Arqueo: dinero contado frente al saldo. `difference` positiva sobra, negativa falta. */
+export interface CashCount {
+  id: number
+  store_id: number
+  status: 'CUADRADO' | 'PENDIENTE' | 'AJUSTADO' | 'MANTENIDO' | 'REEMPLAZADO'
+  expected: string
+  counted: string
+  difference: string
+  digital: string
+  detail: Record<string, number>
+  note: string | null
+  add_by: string | null
+  add_time: string
+  decision_note: string | null
+  decided_by: string | null
+  decided_time: string | null
+}
+export const COINS = ['200', '100', '50', '20', '10', '5', '2', '1', '0.50', '0.20', '0.10'] // igual que en petty_cash.py
+export const COUNT_STATUS: Record<CashCount['status'], string> = {
+  CUADRADO: 'Cuadrado', PENDIENTE: 'Espera al gerente', AJUSTADO: 'Saldo ajustado', MANTENIDO: 'Saldo sin cambios', REEMPLAZADO: 'Se volvió a contar',
+}
+export const diffText = (d: string | number) => {
+  const n = Number(d)
+  return n === 0 ? 'Cuadra' : `${n < 0 ? 'Faltan' : 'Sobran'} ${money(Math.abs(n))}`
+}
+export interface KardexRow {
+  kind: 'MOVIMIENTO' | 'GASTO'
+  id: number
+  at: string
+  date: string | null
+  type: string
+  detail: string
+  by: string | null
+  amount: string
+  balance: string
+}
+export const MOVE_TYPES: Record<string, string> = {
+  APERTURA: 'Apertura de la caja', AUMENTO: 'Aumento del fondo', REDUCCION: 'Reducción del fondo', REPOSICION: 'Reposición', AJUSTE: 'Ajuste por arqueo', CIERRE: 'Cierre: saldo devuelto',
+}
+/** Queda la cuarta parte del fondo o menos. */
+export const isLow = (b: PettyBox) => b.mode === 'CAJA' && Number(b.balance) <= Number(b.fund) / 4
+
+export const usePettyCash = () =>
+  useQuery({ queryKey: ['petty-cash'], queryFn: () => api<ApiList<PettyBox> & { is_manager: boolean }>('/petty-cash') })
+
+/** Refresca todo lo que depende de los gastos (listas, reporte, rendiciones y caja chica). */
+export function useExpensesChanged() {
+  const qc = useQueryClient()
+  return () => { for (const k of ['expenses', 'expense-report', 'expense-periods', 'petty-cash']) qc.invalidateQueries({ queryKey: [k] }) }
 }
 
 export interface ExpenseList extends ApiList<Expense> { amount: string }
@@ -77,7 +164,7 @@ export const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'j
 export const monthName = (y: number, m: number) => `${MONTHS[m - 1]} ${y}`
 export const PERIOD_STATUS: Record<PeriodStatus, { label: string; cls: string }> = {
   ABIERTA: { label: 'Abierta', cls: 'bg-slate-100 text-slate-700' },
-  ENVIADA: { label: 'Enviada al gerente', cls: 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300' },
+  ENVIADA: { label: 'Enviada a revisión', cls: 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300' },
   OBSERVADA: { label: 'Observada', cls: 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' },
   CERRADA: { label: 'Reembolsada · cerrada', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' },
 }

@@ -15,6 +15,9 @@ interface AuthState {
   passwordChanged: (token: string) => Promise<void>
 }
 
+/** Largo mínimo de una contraseña nueva (igual que MIN_PASSWORD en el servidor). */
+export const MIN_PASSWORD = 8
+
 const AuthContext = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -63,6 +66,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const r = await api<ApiResponse<User>>('/auth/me')
     setUser(r.data)
   }, [])
+
+  // Un administrador cambió roles o permisos: menú, pantallas y botones se ajustan sin tener que recargar
+  useEffect(() => {
+    if (!userId) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let last = 0
+    const onPerms = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => { last = Date.now(); refresh().catch(() => {}) }, Math.max(300, last + 5000 - Date.now()))
+    }
+    window.addEventListener('gnsis:perms', onPerms)
+    return () => { clearTimeout(timer); window.removeEventListener('gnsis:perms', onPerms) }
+  }, [userId, refresh])
 
   const passwordChanged = useCallback(async (token: string) => {
     tokenStore.set(token)

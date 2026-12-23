@@ -46,7 +46,7 @@ export default function NotificationBell() {
 
   return (
     <div ref={ref} className="relative">
-      <button onClick={toggle} aria-expanded={open} aria-haspopup="menu" aria-label={`Avisos${unread ? ` (${unread} sin leer)` : ''}`}
+      <button data-tour="bell" onClick={toggle} aria-expanded={open} aria-haspopup="menu" aria-label={`Avisos${unread ? ` (${unread} sin leer)` : ''}`}
         title={statusText}
         className="relative grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100">
         <Bell size={18} />

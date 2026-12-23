@@ -38,7 +38,7 @@ export default function CollectionFilters({ value, onChange, search, onSearch, e
   const set = <K extends keyof CollectionFilterValues>(k: K, v: CollectionFilterValues[K]) => onChange({ ...value, [k]: v })
 
   return (
-    <section className="mb-4 rounded-xl border border-slate-200 bg-surface p-4 shadow-card">
+    <section data-tour="filtros-cobro" className="mb-4 rounded-xl border border-slate-200 bg-surface p-4 shadow-card">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Field label="Año">
           <Select value={value.year} onChange={(e) => set('year', Number(e.target.value))}>

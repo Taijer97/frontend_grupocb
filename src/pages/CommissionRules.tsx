@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Save, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
 import { Button, ErrorBox, Input, PageHeader, Select } from '../components/ui'
+import { isoDate } from '../lib/format'
+import { useTabDirty } from '../lib/tabs'
+import { useDraft } from '../lib/useDraft'
 import { api } from '../lib/api'
 import { useAgreements } from '../lib/catalog'
 import { useCan, UI } from '../lib/permissions'
@@ -16,15 +18,15 @@ export default function CommissionRules() {
   const editable = can([UI.comisiones], 'edit')
   const q = useQuery({ queryKey: ['icm-rules'], queryFn: () => api<Rule[]>('/icm/rules') })
   const agreements = useAgreements() // misma consulta (y misma forma: la lista) que el resto de pantallas
-  const [rules, setRules] = useState<Rule[]>([])
-  useEffect(() => { if (q.data) setRules(q.data) }, [q.data])
+  const [rules, setRules] = useDraft<Rule[]>(q.data, [])
   const save = useMutation({
     mutationFn: () => api<Rule[]>('/icm/rules', { method: 'PUT', body: { rules: rules.map((r) => ({ ...r, rate_percent: r.rate_percent || '0' })) } }),
-    onSuccess: (d) => { qc.setQueryData(['icm-rules'], d); qc.invalidateQueries({ queryKey: ['icm-statement'] }); qc.invalidateQueries({ queryKey: ['icm-summary'] }); toast.success('Porcentajes guardados') },
+    onSuccess: (d) => { setRules(d); qc.setQueryData(['icm-rules'], d); qc.invalidateQueries({ queryKey: ['icm-statement'] }); qc.invalidateQueries({ queryKey: ['icm-summary'] }); toast.success('Porcentajes guardados') },
   })
   const upd = (i: number, patch: Partial<Rule>) => setRules((rs) => rs.map((r, k) => (k === i ? { ...r, ...patch } : r)))
-  const add = (general: boolean) => setRules((rs) => [...rs, { agreement_id: general ? null : (agreements.data?.[0]?.id ?? null), rate_percent: '', valid_from: new Date().toISOString().slice(0, 10), note: null }])
+  const add = (general: boolean) => setRules((rs) => [...rs, { agreement_id: general ? null : (agreements.data?.[0]?.id ?? null), rate_percent: '', valid_from: isoDate(), note: null }])
   const dirty = JSON.stringify(rules) !== JSON.stringify(q.data ?? [])
+  useTabDirty(dirty)
   const hasGeneral = rules.some((r) => r.agreement_id === null)
 
   return (

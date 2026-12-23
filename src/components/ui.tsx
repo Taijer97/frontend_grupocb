@@ -1,6 +1,7 @@
 import { Inbox, SlidersHorizontal, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { useEffect, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useEffect, useId, useState, type ComponentPropsWithRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useTabDirty } from '../lib/tabs'
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 
@@ -12,7 +13,7 @@ const variants: Record<Variant, string> = {
   ghost: 'text-slate-600 hover:bg-slate-100 disabled:opacity-40',
 }
 
-export function Button({ variant = 'primary', className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+export function Button({ variant = 'primary', className, ...props }: ComponentPropsWithRef<'button'> & { variant?: Variant }) {
   return (
     <button
       {...props}
@@ -55,6 +56,8 @@ export function Badge({ ok, children }: { ok: boolean; children: ReactNode }) {
 }
 
 const modalStack: string[] = []
+/** Hay un diálogo a la vista (los de pestañas ocultas no cuentan). */
+export const modalIsOpen = () => modalStack.length > 0
 
 export function Modal({ title, open, onClose, children, footer, wide }: {
   title: string
@@ -65,6 +68,10 @@ export function Modal({ title, open, onClose, children, footer, wide }: {
   wide?: boolean | 'xl'
 }) {
   const id = useId()
+  // Lo escrito en una ventana también cuenta como «sin guardar» en su pestaña (buscar dentro de ella, no)
+  const [typed, setTyped] = useState(false)
+  if (!open && typed) setTyped(false)
+  useTabDirty(open && typed)
   useEffect(() => {
     if (!open) return
     modalStack.push(id)
@@ -89,6 +96,7 @@ export function Modal({ title, open, onClose, children, footer, wide }: {
           wide === 'xl' ? 'sm:max-w-6xl' : wide ? 'sm:max-w-3xl' : 'sm:max-w-md',
         )}
         onMouseDown={(e) => e.stopPropagation()}
+        onInput={(e) => { if (!typed && !/^buscar/i.test((e.target as HTMLInputElement).placeholder ?? '')) setTyped(true) }}
       >
         <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-300 sm:hidden" aria-hidden />
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4">

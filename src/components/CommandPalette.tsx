@@ -2,8 +2,7 @@ import { CornerDownLeft, Search, X, Zap } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { MENU, QUICK_ACTIONS } from '../lib/menu'
-import { applyMenuConfig, useMenuConfig } from '../lib/menuConfig'
-import { useCan } from '../lib/permissions'
+import { applyMenuConfig, useCanGo, useMenuConfig } from '../lib/menuConfig'
 
 interface Entry { label: string; path: string; group: string; action?: boolean }
 
@@ -15,11 +14,11 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
 
-  const can = useCan()
+  const can = useCanGo()
   const menuCfg = useMenuConfig()
   const all = useMemo<Entry[]>(() => [
-    ...QUICK_ACTIONS.filter((a) => can(a.ui, a.action)).map((a) => ({ label: a.label, path: a.path, group: 'Acciones', action: true })),
-    ...applyMenuConfig(MENU, menuCfg).flatMap((g) => g.items.filter((i) => i.ready && can(i.ui)).map((i) => ({ label: i.label, path: i.path, group: g.label }))),
+    ...QUICK_ACTIONS.filter((a) => can(a.path)).map((a) => ({ label: a.label, path: a.path, group: 'Acciones', action: true })),
+    ...applyMenuConfig(MENU, menuCfg).flatMap((g) => g.items.filter((i) => i.ready && can(i.path)).map((i) => ({ label: i.label, path: i.path, group: g.label }))),
   ], [can, menuCfg])
   const results = useMemo(() => {
     const words = norm(q).split(/\s+/).filter(Boolean)

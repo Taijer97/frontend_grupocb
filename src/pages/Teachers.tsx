@@ -12,6 +12,7 @@ import type { ApiList, Teacher, TeacherRow, Ubigeo, Workcenter } from '../lib/ty
 import { useStamped } from '../lib/registerProgress'
 import { toast } from '../lib/toast'
 import { WorkcenterForm } from './Workcenters'
+import { UI, useCan } from '../lib/permissions'
 
 const PAGE_SIZE = 50
 const CONDITION: Record<string, { label: string; cls: string }> = {
@@ -27,6 +28,7 @@ function Condition({ code }: { code: string | null }) {
 }
 
 export default function Teachers() {
+  const can = useCan()
   const agreements = useAgreements()
   const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState('')
@@ -50,9 +52,9 @@ export default function Teachers() {
   return (
     <>
       <PageHeader title="Docentes" subtitle="Socios de la cooperativa: datos personales, laborales y de convenio para el descuento por planilla."
-        actions={<Button onClick={() => open('nuevo')}><Plus size={16} /> Nuevo docente</Button>} />
+        actions={can([UI.docentes], 'add') && <Button data-tour="docente-nuevo" onClick={() => open('nuevo')}><Plus size={16} /> Nuevo docente</Button>} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative w-full max-w-md">
+        <div data-tour="docente-buscar" className="relative w-full max-w-md">
           <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
           <Input className="pl-9" placeholder="Nombre, DNI o código modular…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
         </div>
@@ -76,7 +78,7 @@ export default function Teachers() {
         )}
       </div>
       <ErrorBox error={list.error} />
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
+      <div data-tour="docente-lista" className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
         <table className="rtable w-full text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
             <tr>
@@ -107,7 +109,7 @@ export default function Teachers() {
         </table>
         <Pager page={page} total={list.data?.total ?? 0} pageSize={PAGE_SIZE} onPage={setPage} noun={['docente', 'docentes']} />
       </div>
-      {viewing && <TeacherEditor key={viewing} id={viewing === 'nuevo' ? null : Number(viewing)} onClose={close} onCreated={(id) => open(String(id))} />}
+      {viewing && (viewing !== 'nuevo' || can([UI.docentes], 'add')) && <TeacherEditor key={viewing} id={viewing === 'nuevo' ? null : Number(viewing)} onClose={close} onCreated={(id) => open(String(id))} />}
     </>
   )
 }
@@ -152,6 +154,8 @@ function TeacherEditor({ id, onClose, onCreated }: { id: number | null; onClose:
 function TeacherForm({ item, onClose, onCreated }: { item: Teacher | null; onClose: () => void; onCreated: (id: number) => void }) {
   const qc = useQueryClient()
   const agreements = useAgreements()
+  const can = useCan()
+  const editable = can([UI.docentes], item ? 'edit' : 'add')
   const [form, setForm] = useState<Form>(() => toForm(item))
   const [ubigeo, setUbigeo] = useState<Ubigeo | null>(item?.ubigeo ?? null)
   const [workcenter, setWorkcenter] = useState<Workcenter | null>(item?.workcenter ?? null)
@@ -194,13 +198,14 @@ function TeacherForm({ item, onClose, onCreated }: { item: Teacher | null; onClo
   return (
     <Modal wide="xl" open title={item ? item.fullname : 'Nuevo docente'} onClose={onClose}
       footer={<>
-        {item && item.credits.length === 0 && (
+        {item && item.credits.length === 0 && can([UI.docentes], 'delete') && (
           <Button variant="secondary" className="mr-auto text-red-600" onClick={() => setDeleting(true)}><Trash2 size={15} /> Eliminar</Button>
         )}
-        <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-        <Button type="submit" form="teacher-form">Guardar</Button>
+        <Button variant="secondary" onClick={onClose}>{editable ? 'Cancelar' : 'Cerrar'}</Button>
+        {editable && <Button type="submit" form="teacher-form">Guardar</Button>}
       </>}>
-      <form id="teacher-form" className="grid grid-cols-1 gap-5 sm:grid-cols-4" onSubmit={(e: FormEvent) => { e.preventDefault(); save.run() }}>
+      <form id="teacher-form" className="grid grid-cols-1 gap-5 sm:grid-cols-4" onSubmit={(e: FormEvent) => { e.preventDefault(); if (editable) save.run() }}>
+        <fieldset disabled={!editable} className="contents">
         <div className="sm:col-span-4"><ErrorBox error={save.error ?? del.error} /></div>
         <Section title="Información general" color="text-sky-600">
           <Field label="DNI *" error={err('dni')}><Input value={form.dni} onChange={digits('dni')} required minLength={8} maxLength={8} inputMode="numeric" autoFocus={!item} /></Field>
@@ -260,6 +265,7 @@ function TeacherForm({ item, onClose, onCreated }: { item: Teacher | null; onClo
             <textarea className="min-h-16 w-full rounded-md border border-slate-300 bg-surface px-2.5 py-1.5 text-sm" value={form.note} onChange={(e) => set('note', e.target.value)} />
           </Field>
         </Section>
+        </fieldset>
       </form>
       {item && (
         <div className="mt-5 border-t border-slate-200 pt-4">
@@ -300,6 +306,7 @@ function TeacherForm({ item, onClose, onCreated }: { item: Teacher | null; onClo
 function WorkcenterPicker({ value, agreementId, onChange }: { value: Workcenter | null; agreementId: number | null; onChange: (w: Workcenter | null) => void }) {
   const [text, setText] = useState('')
   const [creating, setCreating] = useState(false)
+  const can = useCan()
   const q = useDebounced(text.trim())
   const results = useQuery({
     queryKey: ['workcenters', 'pick', q, agreementId],
@@ -319,7 +326,7 @@ function WorkcenterPicker({ value, agreementId, onChange }: { value: Workcenter 
   return (
     <div className="relative flex gap-2">
       <Input placeholder="Busca la institución…" value={text} onChange={(e) => setText(e.target.value)} />
-      <Button variant="secondary" type="button" title="Nueva institución" onClick={() => setCreating(true)}><Plus size={15} /></Button>
+      {can([UI.instituciones], 'add') && <Button variant="secondary" type="button" title="Nueva institución" onClick={() => setCreating(true)}><Plus size={15} /></Button>}
       {q.length >= 2 && results.data && (
         <ul className="absolute top-full z-10 mt-1 max-h-56 w-full overflow-y-auto pop-in rounded-lg border border-slate-200 bg-surface shadow-lg">
           {results.data.map((w) => (

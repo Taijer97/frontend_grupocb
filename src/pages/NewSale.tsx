@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, X } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { useLeaveTab } from '../lib/tabs'
 import ProductPicker from '../components/ProductPicker'
 import RegisterProgress from '../components/RegisterProgress'
 import { CustomerPicker, LineRow, cents, fromCents, linePayload, newLine, type SaleLine } from '../components/SaleLines'
@@ -9,12 +10,11 @@ import { Button, ErrorBox, Field, Input, PageHeader, Select } from '../component
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useEmployees, useLocations, usePaymentMethods, useStores } from '../lib/catalog'
-import { money } from '../lib/format'
+import { money, isoDate } from '../lib/format'
 import type { ApiResponse, Customer, Sale } from '../lib/types'
 import { useAfterStamp, withMinTime } from '../lib/registerProgress'
 import FormFooter from '../components/FormFooter'
 
-const today = () => new Date().toISOString().slice(0, 10)
 
 /** Venta al contado con boleta (T) o factura (I). */
 /** Solo dígitos; al salir del campo se completa con ceros a la izquierda (serie 004, número 000123). */
@@ -24,7 +24,7 @@ const pad = (v: string, n: number) => (v ? v.padStart(n, '0') : v)
 export default function NewSale({ type }: { type: 'T' | 'I' }) {
   const isInvoice = type === 'I'
   const label = isInvoice ? 'factura' : 'boleta'
-  const navigate = useNavigate()
+  const leave = useLeaveTab()
   const qc = useQueryClient()
   const { user } = useAuth()
   const stores = useStores()
@@ -35,7 +35,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
   const [storeId, setStoreId] = useState('')
   const [series, setSeries] = useState('')
   const [num, setNum] = useState('')
-  const [date, setDate] = useState(today)
+  const [date, setDate] = useState(isoDate)
   const [salesmanId, setSalesmanId] = useState(user ? String(user.id) : '')
   const [methodId, setMethodId] = useState('2')
   const [customer, setCustomer] = useState<Customer | null>(null)
@@ -80,7 +80,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
     onError: () => top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), // el motivo sale arriba
     onSuccess: (r) => {
       for (const k of ['sales', 'stock', 'units']) qc.invalidateQueries({ queryKey: [k] })
-      afterStamp(() => navigate(`/creditos/ventas?ver=${r.data.id}`))
+      afterStamp(() => leave(`/creditos/ventas?ver=${r.data.id}`))
     },
   })
 
@@ -99,7 +99,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
         actions={<Link to="/creditos/ventas"><Button variant="secondary" type="button"><ArrowLeft size={16} /> Volver</Button></Link>} />
       <ErrorBox error={save.error} />
 
-      <section className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card p-4">
+      <section data-tour="venta-datos" className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card p-4">
         <h2 className="mb-3 text-sm font-semibold text-slate-700">Comprobante</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Field label="Tienda *" className="lg:col-span-2">
@@ -134,7 +134,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
         </div>
       </section>
 
-      <section className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card p-4">
+      <section data-tour="venta-cliente" className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card p-4">
         <h2 className="mb-3 text-sm font-semibold text-slate-700">Cliente</h2>
         <div className="mb-3">
           {customer ? (
@@ -161,7 +161,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
         </div>
       </section>
 
-      <section className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card">
+      <section data-tour="venta-productos" className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card">
         <div className="border-b border-slate-200 p-3">
           <h2 className="mb-2 text-sm font-semibold text-slate-700">Productos</h2>
           {location ? (

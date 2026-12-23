@@ -1,7 +1,7 @@
 import CountUp from '../components/CountUp'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CalendarCheck, CheckCircle2, CircleDollarSign, CircleSlash, ExternalLink, FileText, FileUp, Info, X } from 'lucide-react'
-import { memo, useCallback, useMemo, useRef, useState, type FormEvent } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import CollectionFilters, { defaultFilters, filterQuery, type CollectionFilterValues } from '../components/CollectionFilters'
 import FormFooter from '../components/FormFooter'
@@ -16,6 +16,7 @@ import type { PendingInstallment, PendingList, ProcessResult, UgelImport } from 
 import UgelImportPanel from '../components/UgelImportPanel'
 import { useAuth } from '../lib/auth'
 import { buildProcessReport, loadProcessReport, saveProcessReport, type ProcessReport } from '../lib/processReport'
+import { UI, useCan } from '../lib/permissions'
 
 /** La misma pantalla sirve para créditos (Cobranzas) y para préstamos personales, cada una con su API y permisos. */
 export type ProcessMode = 'credit' | 'loan'
@@ -29,6 +30,9 @@ const MODES = {
     subtitle: 'Registra lo cobrado de las cuotas de préstamos personales del mes: planilla, oficina o judicial.',
   },
 } as const
+
+/** Filas que se dibujan de una vez; al bajar se agregan más. Los totales y «Elegir todas» usan siempre la lista completa. */
+const CHUNK = 100
 
 interface Edit { pay: string; disc: string; close: boolean; date: string; note: string; selected: boolean }
 
@@ -69,6 +73,7 @@ function rowProblem(r: PendingInstallment, e: Edit): string | null {
 export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMode }) {
   const cfg = MODES[mode]
   const loans = mode === 'loan'
+  const canAdd = useCan()([loans ? UI.prestamosPagos : UI.procesarPagos], 'add')
   const qc = useQueryClient()
   const [filters, setFilters] = useState<CollectionFilterValues>(defaultFilters)
   const [search, setSearch] = useState('')
@@ -106,13 +111,41 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
   const source = imported ?? list.data
   const [edits, setEdits] = useState<Record<number, Edit>>({})
   const [lastSource, setLastSource] = useState(source)
-  if (source !== lastSource) {
+  const [limit, setLimit] = useState(CHUNK)
+  // Mientras no llega nada no se toca lo elegido. Si la misma lista se actualizó (otra persona cobró, se volvió a esta
+  // pestaña), se conserva lo de las cuotas cuyo pendiente no cambió; con otros filtros se empieza de nuevo.
+  const listKey = JSON.stringify([filters, q, overdue, allActive])
+  const [lastKey, setLastKey] = useState(listKey)
+  if (source && source !== lastSource) {
+    const before = !imported && lastSource && 'data' in lastSource && lastKey === listKey
+      ? new Map(lastSource.data.map((r) => [r.id, r.pending])) : null
     setLastSource(source)
-    setEdits(imported && source === imported ? fromImport(imported) : {})
+    setLastKey(listKey)
+    if (before) {
+      setEdits((all) => Object.fromEntries(rows.filter((r) => all[r.id] && before.get(r.id) === r.pending).map((r) => [r.id, all[r.id]])))
+    } else {
+      setLimit(CHUNK)
+      setEdits(imported ? fromImport(imported) : {})
+    }
   }
-  const editOf = useCallback((r: PendingInstallment) => edits[r.id] ?? initial(r), [edits])
+  // Un solo objeto inicial por fila: así, al editar una, las demás no se vuelven a dibujar
+  const initials = useMemo(() => new Map(rows.map((r) => [r.id, initial(r)])), [rows])
+  const editOf = useCallback((r: PendingInstallment) => edits[r.id] ?? initials.get(r.id) ?? initial(r), [edits, initials])
   const change = useCallback((r: PendingInstallment, patch: Partial<Edit>) =>
     setEdits((all) => ({ ...all, [r.id]: { ...(all[r.id] ?? initial(r)), ...patch } })), [])
+
+  // Agrega filas poco antes de llegar al final (en la computadora se desplaza la tabla; en el celular, la página)
+  const box = useRef<HTMLDivElement>(null)
+  const more = useRef<HTMLDivElement>(null)
+  const hidden = Math.max(0, rows.length - limit)
+  useEffect(() => {
+    if (!hidden || !more.current || !box.current) return
+    const root = getComputedStyle(box.current).overflowY === 'auto' ? box.current : null
+    const seen = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setLimit((n) => n + CHUNK) },
+      { root, rootMargin: '600px 0px' })
+    seen.observe(more.current)
+    return () => seen.disconnect()
+  }, [hidden])
 
   const selected = rows.filter((r) => editOf(r).selected)
   const allSelected = rows.length > 0 && selected.length === rows.length
@@ -201,7 +234,7 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
           }} />
           {imported
             ? <Button type="button" variant="secondary" onClick={() => setImported(null)}><X size={15} /> Salir de la importación</Button>
-            : <Button type="button" variant="secondary" disabled={doImport.isPending} onClick={() => fileInput.current?.click()}
+            : canAdd && <Button type="button" variant="secondary" disabled={doImport.isPending} onClick={() => fileInput.current?.click()}
                 title="Reporte de descuentos que devuelve la UGEL (REM009, «Reporte de utilidad»)">
                 <FileUp size={15} /> {doImport.isPending ? 'Leyendo y cruzando…' : 'Importar reporte UGEL'}
               </Button>}
@@ -244,7 +277,7 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
         </p>
       )}
 
-      <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+      <div data-tour="cobros-acciones" className="mb-2 flex flex-wrap items-center gap-2 text-sm">
         <span className="mr-1 text-slate-500">{selected.length ? `${selected.length} elegida${selected.length === 1 ? '' : 's'}:` : 'Marca cuotas para procesarlas.'}</span>
         <Button type="button" variant="secondary" disabled={!selected.length} onClick={() => setAll((r) => ({ pay: r.pending }))}>
           <CircleDollarSign size={15} /> Pagar lo pendiente
@@ -264,7 +297,7 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
         <input type="checkbox" className="size-4 accent-brand-600" checked={allSelected}
           onChange={(e) => setAll(() => ({ selected: e.target.checked }), false)} /> Elegir todas
       </label>
-      <div className="rounded-xl border border-slate-200 bg-surface shadow-card sm:max-h-[62vh] sm:overflow-auto">
+      <div ref={box} data-tour="cobros-lista" className="rounded-xl border border-slate-200 bg-surface shadow-card sm:max-h-[62vh] sm:overflow-auto">
         <table className="rtable w-full text-sm">
           <thead className="sticky top-0 z-[1] border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
             <tr>
@@ -284,11 +317,17 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
             </tr>
           </thead>
           <tbody className={!imported && list.isFetching ? 'opacity-60' : ''}>
-            {rows.map((r) => <Row key={r.id} row={r} edit={editOf(r)} onChange={change} showDiscount={showDiscount} />)}
+            {rows.slice(0, limit).map((r) => <Row key={r.id} row={r} edit={editOf(r)} onChange={change} showDiscount={showDiscount} />)}
             {source && rows.length === 0 && <EmptyRow cols={showDiscount ? 10 : 8}>{imported ? 'Ningún socio del reporte tiene cuotas por cobrar.' : `No hay cuotas por cobrar en ${period} con esos filtros.`}</EmptyRow>}
             {!imported && list.isPending && <SkeletonRows cols={8} />}
           </tbody>
         </table>
+        {hidden > 0 && (
+          <div ref={more} className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-slate-100 px-3 py-3 text-xs text-slate-500">
+            Se ven {limit.toLocaleString('es-PE')} de {rows.length.toLocaleString('es-PE')} cuotas; baja para ver más.
+            <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setLimit(rows.length)}>Mostrar todas</button>
+          </div>
+        )}
       </div>
       <p className="mt-2 flex items-start gap-1.5 text-xs text-slate-500">
         <Info size={14} className="mt-px shrink-0" />
@@ -297,13 +336,13 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
           : 'Si una cuota queda con saldo y está marcada «Cerrar», el saldo se suma a la última cuota adicional hasta completar la cuota normal, y lo que sobra pasa a una cuota adicional nueva al final del cronograma. Sin marcar, queda abierta con pago parcial.'}
       </p>
 
-      <FormFooter problems={problems} busy={process.isPending} label={`Procesar ${selected.length || ''} cuota${selected.length === 1 ? '' : 's'}`}
+      {!canAdd ? <p className="mt-4 text-sm text-slate-500">Solo lectura: tu rol puede ver las cuotas, pero no registrar pagos.</p> : <FormFooter problems={problems} busy={process.isPending} label={`Procesar ${selected.length || ''} cuota${selected.length === 1 ? '' : 's'}`}
         dirty={selected.length > 0}
         summary={selected.length > 0 && <span className="flex flex-wrap gap-x-4">
           <span>Cobrado <b className="tabular-nums">{money(fromCents(totals.pay))}</b></span>
           {totals.disc > 0 && <span>Descuento <b className="tabular-nums">{money(fromCents(totals.disc))}</b></span>}
           {totals.carry > 0 && <span className="text-amber-700">{totals.carry} a cuota adicional</span>}
-        </span>} />
+        </span>} />}
 
       <Modal title="Confirmar proceso" open={confirming} onClose={() => setConfirming(false)} footer={<>
         <Button type="button" variant="secondary" onClick={() => setConfirming(false)}>Cancelar</Button>
@@ -346,7 +385,7 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
                 <li key={s.key}>· {s.title}: <b>{s.rows.length}</b></li>
               ))}
             </ul>
-            <p className="mt-3 text-xs text-slate-500">El reporte final se puede imprimir, guardar en PDF o descargar en Excel. Queda disponible en «Último reporte» hasta el próximo proceso.</p>
+            <p className="mt-3 text-xs text-slate-500">El reporte final se puede imprimir, guardar en PDF o descargar en Excel. Queda en «Último reporte» mientras no cierres esta pestaña ni tu sesión: si lo necesitas después, descárgalo.</p>
           </div>
         )}
       </Modal>

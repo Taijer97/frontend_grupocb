@@ -1,18 +1,18 @@
-import { Home, Menu as MenuIcon, Search } from 'lucide-react'
+import { Home, Layers, Menu as MenuIcon } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { pinInfo, usePins } from '../lib/pins'
-import { MENU, screensFor } from '../lib/menu'
-import { useCan } from '../lib/permissions'
+import { MENU } from '../lib/menu'
+import { useCanGo } from '../lib/menuConfig'
 
 /** Atajos por defecto si el usuario aún no ancló nada (se muestran los que su rol puede ver). */
 const DEFAULTS = ['/creditos', '/cobranzas/procesar-pagos', '/creditos/ventas', '/stock/tiendas', '/catalogo/productos']
 
-/** Barra inferior en el celular: Inicio, dos anclados (o atajos), Buscar y Menú, al alcance del pulgar. */
-export default function MobileNav({ onSearch, onMenu, menuOpen }: { onSearch: () => void; onMenu: () => void; menuOpen: boolean }) {
-  const can = useCan()
+/** Barra inferior en el celular: Inicio, dos anclados (o atajos), pantallas abiertas y Menú (Buscar está arriba). */
+export default function MobileNav({ onTabs, tabCount, unsaved, onMenu, menuOpen }: { onTabs: () => void; tabCount: number; unsaved: boolean; onMenu: () => void; menuOpen: boolean }) {
+  const can = useCanGo()
   const { pins } = usePins()
   const shortcuts = [...pins, ...DEFAULTS]
-    .filter((p, i, all) => all.indexOf(p) === i && p !== '/' && pinInfo(p) && can(screensFor(p)))
+    .filter((p, i, all) => all.indexOf(p) === i && p !== '/' && pinInfo(p) && can(p))
     .slice(0, 2)
 
   const item = 'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[10.5px] font-medium'
@@ -32,8 +32,13 @@ export default function MobileNav({ onSearch, onMenu, menuOpen }: { onSearch: ()
           </NavLink>
         )
       })}
-      <button type="button" onClick={onSearch} className={`${item} ${idle}`}><Search size={20} /> Buscar</button>
-      <button type="button" onClick={onMenu} aria-expanded={menuOpen} className={`${item} ${menuOpen ? 'text-brand-700' : idle}`}>
+      <button type="button" data-tour="tabs" onClick={onTabs} aria-label={`Pantallas abiertas: ${tabCount}${unsaved ? ', con datos sin guardar' : ''}`} className={`${item} ${idle}`}>
+        <span className="relative">
+          <Layers size={20} />
+          {tabCount > 0 && <span className={`absolute -top-1.5 left-3 min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-semibold ${unsaved ? 'bg-amber-400 text-slate-900' : 'bg-brand-600 text-white'}`}>{tabCount}</span>}
+        </span> Abiertas
+      </button>
+      <button type="button" data-tour="menu" onClick={onMenu} aria-expanded={menuOpen} className={`${item} ${menuOpen ? 'text-brand-700' : idle}`}>
         <MenuIcon size={20} /> Menú
       </button>
     </nav>

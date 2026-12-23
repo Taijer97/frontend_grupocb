@@ -53,11 +53,15 @@ function connect(qc: QueryClient, userId: number) {
       if (msg.type === 'ready') {
         retry = 0
         setStatus('live', msg.mode)
-        if (wasLive) qc.invalidateQueries()  // pudo perderse algo mientras no hubo conexión
+        if (wasLive) {  // pudo perderse algo mientras no hubo conexión
+          window.dispatchEvent(new Event('gnsis:perms'))
+          qc.invalidateQueries()
+        }
         wasLive = true
         clearInterval(ping)
         ping = setInterval(() => ws?.readyState === WebSocket.OPEN && ws.send('{"type":"ping"}'), 25_000)
       } else if (msg.type === 'invalidate') {
+        if (msg.keys.includes('perms')) window.dispatchEvent(new Event('gnsis:perms')) // cambiaron roles o accesos
         // los cambios propios ya los refresca la pantalla que los hizo
         if (msg.by_id !== userId) invalidate(msg.keys)
       } else if (msg.type === 'notification') {

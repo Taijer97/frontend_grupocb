@@ -9,6 +9,12 @@
 import { dehydrate, hydrate, type DehydratedState, type Query, type QueryClient } from '@tanstack/react-query'
 
 const PREFIX = 'gnsis.cache.'
+/** Pestañas abiertas de esta ventana (lib/tabs): se borran con la sesión. */
+export const TABS_KEY = 'gnsis.tabs'
+/** Último reporte de pagos (lib/processReport). */
+export const REPORT_KEY = 'gnsis.lastProcessReport'
+const dropReports = (s: Storage) => { for (const k of Object.keys(s)) if (k.startsWith(REPORT_KEY)) s.removeItem(k) }
+try { dropReports(localStorage) } catch { /* sin almacenamiento */ } // versiones anteriores lo dejaban guardado en el equipo
 const VERSION = 2 // 2: descarta «agreements» guardado con otra forma por Comisiones; súbelo si cambia la forma de los datos guardados
 const MAX_AGE = 12 * 60 * 60_000
 
@@ -71,4 +77,6 @@ export function wipeCache(qc: QueryClient) {
   restoredFor = null
   qc.clear()
   clearPersistedCache()
+  sessionStorage.removeItem(TABS_KEY)
+  dropReports(sessionStorage)
 }

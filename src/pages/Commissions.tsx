@@ -6,7 +6,7 @@ import CountUp from '../components/CountUp'
 import { Button, ErrorBox, Input, PageHeader, Select, SkeletonRows } from '../components/ui'
 import { api } from '../lib/api'
 import { downloadFile } from '../lib/download'
-import { fmtDate, money } from '../lib/format'
+import { fmtDate, money, isoDate } from '../lib/format'
 import { toast } from '../lib/toast'
 
 export interface Worker { id: number; name: string; active: boolean; credits: number; document?: string | null }
@@ -20,8 +20,7 @@ export interface Statement {
 }
 interface SummaryRow { worker_id: number; name: string; credits: number; amount: string; commissionable: string; commission: string }
 
-const iso = (d: Date) => d.toISOString().slice(0, 10)
-const monthStart = () => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth(), 1)) }
+const monthStart = () => { const d = new Date(); return isoDate(new Date(d.getFullYear(), d.getMonth(), 1)) }
 const pct = (r: string) => `${(Number(r) * 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`
 
 function Stat({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
@@ -37,7 +36,7 @@ function Stat({ label, value, strong }: { label: string; value: string; strong?:
 export default function Commissions() {
   const [params, setParams] = useSearchParams()
   const start = params.get('startDate') ?? monthStart()
-  const end = params.get('endDate') ?? iso(new Date())
+  const end = params.get('endDate') ?? isoDate(new Date())
   const worker = Number(params.get('participantId')) || 0
   const set = (k: string, v: string) => setParams((p) => { if (v) p.set(k, v); else p.delete(k); return p }, { replace: true })
   const valid = start && end && start <= end

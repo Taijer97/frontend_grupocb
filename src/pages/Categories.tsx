@@ -6,10 +6,12 @@ import { api } from '../lib/api'
 import { flattenTree, useCategoryTree } from '../lib/catalog'
 import type { CategoryNode } from '../lib/types'
 import { toast } from '../lib/toast'
+import { UI, useCan } from '../lib/permissions'
 
 type Editing = { node: CategoryNode | null; parentId: number | null }
 
 export default function Categories() {
+  const can = useCan()
   const qc = useQueryClient()
   const tree = useCategoryTree()
   const [editing, setEditing] = useState<Editing | null>(null)
@@ -28,7 +30,7 @@ export default function Categories() {
     <>
       <PageHeader
         title="Categorías"
-        actions={<Button onClick={() => setEditing({ node: null, parentId: null })}><Plus size={16} /> Nueva categoría</Button>}
+        actions={can([UI.categorias], 'add') && <Button onClick={() => setEditing({ node: null, parentId: null })}><Plus size={16} /> Nueva categoría</Button>}
       />
       <ErrorBox error={tree.error ?? del.error} />
       <div className="rounded-xl border border-slate-200 bg-surface shadow-card py-1">
@@ -59,6 +61,7 @@ function TreeRow({ node, depth, onEdit, onAddChild, onDelete }: {
   onAddChild: (n: CategoryNode) => void
   onDelete: (n: CategoryNode) => void
 }) {
+  const can = useCan()
   const [open, setOpen] = useState(true)
   const hasChildren = node.children.length > 0
   return (
@@ -77,9 +80,9 @@ function TreeRow({ node, depth, onEdit, onAddChild, onDelete }: {
           {!node.active && <Badge ok={false}>Inactiva</Badge>}
         </span>
         <div className="ml-auto flex shrink-0 gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 max-sm:gap-0 max-sm:opacity-100 [@media(hover:none)]:opacity-100">
-          <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => onAddChild(node)} title="Agregar subcategoría" aria-label="Agregar subcategoría"><FolderPlus size={15} /></button>
-          <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => onEdit(node)} title="Editar" aria-label="Editar"><Pencil size={15} /></button>
-          <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => onDelete(node)} title="Eliminar" aria-label="Eliminar"><Trash2 size={15} /></button>
+          {can([UI.categorias], 'add') && <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => onAddChild(node)} title="Agregar subcategoría" aria-label="Agregar subcategoría"><FolderPlus size={15} /></button>}
+          {can([UI.categorias], 'edit') && <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => onEdit(node)} title="Editar" aria-label="Editar"><Pencil size={15} /></button>}
+          {can([UI.categorias], 'delete') && <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => onDelete(node)} title="Eliminar" aria-label="Eliminar"><Trash2 size={15} /></button>}
         </div>
       </div>
       {open && node.children.map((c) => (

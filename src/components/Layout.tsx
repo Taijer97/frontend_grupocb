@@ -1,13 +1,14 @@
-import { ArrowLeft, ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, Lock, LogOut, Menu as MenuIcon, Moon, PartyPopper, Search, Sun, UserRound, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Compass, ListChecks, ArrowLeft, ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, Lock, LogOut, Menu as MenuIcon, Moon, PartyPopper, Search, Sun, UserRound, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, NavLink, useNavigate, type Location, type NavigationType } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
-import { MENU, screensFor, titleFor, type MenuGroup } from '../lib/menu'
+import { actionFor, MENU, screensFor, titleFor, type MenuGroup } from '../lib/menu'
 import { pinInfo } from '../lib/pins'
-import { applyMenuConfig, useMenuConfig } from '../lib/menuConfig'
+import { applyMenuConfig, useMenuConfig, useModules } from '../lib/menuConfig'
+import { InDevelopment } from '../pages/ComingSoon'
 import PinButton from './PinButton'
 import StoreSwitcher from './StoreSwitcher'
-import { useCan } from '../lib/permissions'
+import { useCanOpen } from '../lib/permissions'
 import { useRealtime } from '../lib/realtime'
 import CommandPalette from './CommandPalette'
 import NotificationBell from './NotificationBell'
@@ -17,6 +18,13 @@ import { useTheme } from '../lib/theme'
 import MobileNav, { parentPath } from './MobileNav'
 import Toaster from './Toaster'
 import FetchBar from './FetchBar'
+import { GuideRunner } from './FirstSteps'
+import { useFirstSteps, useTasks } from '../lib/firstSteps'
+import Tour, { TourInvite } from './Tour'
+import { useTour } from '../lib/tour'
+import TabBar, { OpenTabsSheet, TabPane, useCloseTabs } from './TabBar'
+import { MAX_TABS, useTabsState } from '../lib/tabs'
+import { toast } from '../lib/toast'
 import IdleGuard from './IdleGuard'
 import { FestiveLogoBadge, FestiveParticles, FestiveStrip } from './Festive'
 import { showOccasionAgain, useOccasion } from '../lib/occasions'
@@ -36,11 +44,24 @@ function activeGroup(pathname: string): string | undefined {
   return best?.group
 }
 
-export default function Layout() {
-  const { pathname } = useLocation()
+/** Marco del sistema. `location` es la última pantalla con pestaña: los reportes para imprimir se ven aparte. */
+export default function Layout({ location, nav, routes }: { location: Location; nav: NavigationType; routes: ReactNode }) {
   const { user } = useAuth()
+  const tabs = useTabsState(location, nav, user!.id)
+  const pathname = tabs.active
+  const closing = useCloseTabs(tabs)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const openTabs = tabs.tabs.filter((t) => t.path !== '/' && !t.closing)
+  const evicted = tabs.evicted
+  const told = useRef(evicted) // el aviso sale una sola vez, también al volver de un reporte
+  useEffect(() => {
+    if (!evicted || told.current === evicted) return
+    told.current = evicted
+    toast.info(`Se cerró «${titleFor(evicted.path) ?? 'una pestaña'}»`, `Se pueden tener ${MAX_TABS} abiertas; era la que llevaba más tiempo sin usarse.`)
+  }, [evicted])
   useRealtime(user?.id)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const tour = useTour()
   const [rail, setRail] = useState(() => store.get('sidebarRail'))
   const [showSoon, setShowSoon] = useState(() => store.get('showSoon'))
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -57,9 +78,12 @@ export default function Layout() {
     document.title = t ? `${t} · ${APP_NAME}` : APP_NAME
   }, [pathname])
 
-  // Cada pantalla empieza arriba (el contenido se desplaza dentro de <main>, no la ventana)
+  // Una pantalla nueva empieza arriba; al volver a una pestaña, donde estaba (se desplaza <main>, no la ventana)
   const mainRef = useRef<HTMLElement>(null)
-  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); setMobileOpen(false) }, [pathname])
+  const scrolls = useRef(new Map<number, number>())
+  const paneId = tabs.tabs.find((t) => t.path === pathname)?.id ?? 0
+  useLayoutEffect(() => { mainRef.current?.scrollTo({ top: scrolls.current.get(paneId) ?? 0 }) }, [paneId])
+  useEffect(() => { setMobileOpen(false) }, [pathname])
 
   // Al cambiar de pantalla, el contenido entra con un fundido y un leve desplazamiento hacia arriba.
   // Se anima sin volver a montar la página (no se pierde lo escrito) y sin dejar transform aplicado
@@ -98,11 +122,11 @@ export default function Layout() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const can = useCan()
+  const can = useCanOpen()
   const menuCfg = useMenuConfig()
-  const groups = applyMenuConfig(MENU, menuCfg).map((g) => ({ ...g, items: g.items.filter((i) => (showSoon || i.ready) && can(i.ui)) }))
+  const { noteFor, blocked } = useModules()
+  const groups = applyMenuConfig(MENU, menuCfg).map((g) => ({ ...g, items: g.items.filter((i) => (showSoon || (i.ready && !blocked(i.path))) && can(i.ui, i.action)) }))
     .filter((g) => g.items.length > 0)
-  const allowed = can(screensFor(pathname))
   const isOpen = (g: MenuGroup) => toggled[g.label] ?? g.label === current
   const narrow = rail && !mobileOpen
   const crumbGroup = current && current !== 'Inicio' ? current : undefined
@@ -128,7 +152,7 @@ export default function Layout() {
           </button>
         </div>
 
-        <nav className={`min-h-0 flex-1 space-y-0.5 overflow-y-auto pb-3 ${narrow ? 'px-2.5' : 'px-3'}`}>
+        <nav data-tour="menu" className={`min-h-0 flex-1 space-y-0.5 overflow-y-auto pb-3 ${narrow ? 'px-2.5' : 'px-3'}`}>
           {!narrow && <p className="px-2 pt-2 pb-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">Módulos</p>}
           {groups.map((group) => {
             const Icon = group.icon
@@ -163,6 +187,7 @@ export default function Layout() {
                         <NavLink to={item.path} end className={({ isActive }) => `${subCls(isActive)} pr-7 max-md:py-2.5 max-md:pr-10`}>
                           <span className="flex-1 truncate">{item.label}</span>
                           {!item.ready && <span className="rounded bg-slate-100 px-1.5 py-px text-[10px] font-medium text-slate-500">Pronto</span>}
+                          {item.ready && noteFor(item.path) !== undefined && <span className="shrink-0 rounded bg-amber-50 px-1.5 py-px text-[10px] font-medium text-amber-700">En desarrollo</span>}
                         </NavLink>
                         {item.ready && <PinButton path={item.path} className="absolute top-1/2 right-1 -translate-y-1/2 max-md:right-0" />}
                       </div>
@@ -205,39 +230,51 @@ export default function Layout() {
           <nav aria-label="Ruta" className="hidden min-w-0 items-center gap-1.5 text-sm sm:flex">
             {crumbGroup && <><span className="hidden whitespace-nowrap text-slate-500 lg:inline">{crumbGroup}</span><ChevronRight size={14} className="hidden shrink-0 text-slate-300 lg:block" /></>}
             <span className="truncate font-medium text-slate-900">{crumbPage ?? APP_NAME}</span>
+            {noteFor(pathname) !== undefined && <span className="shrink-0 rounded bg-amber-50 px-1.5 py-px text-[11px] font-medium text-amber-700">En desarrollo</span>}
             {pathname !== '/' && pinInfo(pathname) && <PinButton path={pathname} always />}
           </nav>
 
           <div className="ml-auto flex min-w-0 items-center gap-1.5">
             <StoreSwitcher />
-            <button onClick={() => setPaletteOpen(true)}
+            <button data-tour="search" onClick={() => setPaletteOpen(true)}
               className="hidden h-9 w-64 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-left text-sm text-slate-400 transition hover:border-slate-300 lg:flex">
               <Search size={15} /> <span className="flex-1">Buscar…</span>
               <kbd className="rounded border border-slate-200 bg-surface px-1.5 font-sans text-[10px] font-medium text-slate-500">Ctrl K</kbd>
             </button>
-            <button onClick={() => setPaletteOpen(true)} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Buscar">
+            <button data-tour="search" onClick={() => setPaletteOpen(true)} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Buscar">
               <Search size={18} />
             </button>
             <ThemeButton className="hidden sm:grid" />
             <NotificationBell />
             <span className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" />
-            <UserMenu />
+            <UserMenu onTour={() => { setMobileOpen(false); tour.start() }} />
           </div>
           <FestiveStrip />
         </header>
 
-        <main ref={mainRef} className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-6 lg:p-8">
+        <TabBar state={tabs} onClose={closing.request} />
+
+        <main ref={mainRef} onScroll={(e) => { if (e.target === e.currentTarget) scrolls.current.set(paneId, e.currentTarget.scrollTop) }} className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-6 lg:p-8">
           <div ref={pageRef} className="mx-auto max-w-[1400px]">
-            {allowed ? <Outlet /> : <NoAccess />}
+            {tabs.tabs.filter((t) => t.mounted).sort((a, b) => a.id - b.id).map((t) => (
+              <TabPane key={t.id} path={t.path} search={t.search} active={t.path === pathname}
+                // con datos sin guardar no se le cierra la pantalla: el aviso sale cuando guarde
+                allowed={can(screensFor(t.path), actionFor(t.path)) && (!blocked(t.path) || !!t.dirty)}
+                routes={routes} denied={blocked(t.path) && can(screensFor(t.path), actionFor(t.path)) ? <InDevelopment path={t.path} note={noteFor(t.path)} /> : NO_ACCESS} report={tabs.report} recheck={tabs.recheck} leave={tabs.leave} />
+            ))}
           </div>
         </main>
-        <MobileNav onSearch={() => { setMobileOpen(false); setPaletteOpen(true) }} onMenu={() => setMobileOpen((o) => !o)} menuOpen={mobileOpen} />
+        <MobileNav onTabs={() => { setMobileOpen(false); setSheetOpen(true) }} tabCount={openTabs.length} unsaved={openTabs.some((t) => t.dirty)} onMenu={() => setMobileOpen((o) => !o)} menuOpen={mobileOpen} />
       </div>
 
       {paletteOpen && <CommandPalette open onClose={() => setPaletteOpen(false)} />}
+      <OpenTabsSheet state={tabs} open={sheetOpen} onDismiss={() => setSheetOpen(false)} onClose={closing.request} />
+      {closing.dialog}
       <Toaster />
       <IdleGuard />
       <FestiveParticles />
+      <GuideRunner pathname={pathname} />
+      {tour.running ? <Tour onClose={tour.finish} /> : tour.invite && pathname === '/' && !mobileOpen && <TourInvite onStart={tour.start} onDismiss={tour.finish} />}
     </div>
   )
 }
@@ -253,7 +290,9 @@ function NoAccess() {
   )
 }
 
-function UserMenu() {
+const NO_ACCESS = <NoAccess />
+
+function UserMenu({ onTour }: { onTour: () => void }) {
   const { user, logout } = useAuth()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -267,11 +306,13 @@ function UserMenu() {
   }, [open])
 
   const festiveHidden = useOccasion().hidden
+  const steps = useFirstSteps()
+  const tasks = useTasks()
   const { dark, setPref } = useTheme()
   const initials = (user?.fullname ?? '?').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
   return (
     <div ref={ref} className="relative">
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu"
+      <button data-tour="user" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu"
         className="flex items-center gap-2 rounded-lg py-1 pr-2 pl-1 hover:bg-slate-100">
         <span className="grid size-8 place-items-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700">{initials}</span>
         <span className="hidden max-w-40 truncate text-sm font-medium text-slate-700 lg:block">{user?.fullname}</span>
@@ -291,6 +332,16 @@ function UserMenu() {
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-100">
             <UserRound size={16} className="text-slate-500" /> Mi perfil
           </Link>
+          <button role="menuitem" onClick={() => { setOpen(false); onTour() }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-100">
+            <Compass size={16} className="text-slate-500" /> Ver el recorrido
+          </button>
+          {steps.state?.hidden && tasks.length > 0 && (
+            <Link role="menuitem" to="/" onClick={() => { setOpen(false); steps.setHidden(false) }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-100">
+              <ListChecks size={16} className="text-slate-500" /> Mostrar primeros pasos
+            </Link>
+          )}
           <button role="menuitem" onClick={() => setPref(dark ? 'light' : 'dark')}
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 sm:hidden">
             {dark ? <Sun size={16} className="text-slate-500" /> : <Moon size={16} className="text-slate-500" />} {dark ? 'Tema claro' : 'Tema oscuro'}

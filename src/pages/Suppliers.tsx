@@ -6,6 +6,7 @@ import UbigeoPicker from '../components/UbigeoPicker'
 import { ApiError, api } from '../lib/api'
 import type { ApiList, Supplier, SupplierInput, Ubigeo } from '../lib/types'
 import { toast } from '../lib/toast'
+import { UI, useCan } from '../lib/permissions'
 
 const PAGE_SIZE = 25
 const empty: SupplierInput = {
@@ -13,6 +14,7 @@ const empty: SupplierInput = {
 }
 
 export default function Suppliers() {
+  const can = useCan()
   const qc = useQueryClient()
   const [search, setSearch] = useState('')
   const q = useDebounced(search.trim())
@@ -32,7 +34,7 @@ export default function Suppliers() {
 
   return (
     <>
-      <PageHeader title="Proveedores" actions={<Button onClick={() => setEditing('new')}><Plus size={16} /> Nuevo proveedor</Button>} />
+      <PageHeader title="Proveedores" actions={can([UI.proveedores], 'add') && <Button onClick={() => setEditing('new')}><Plus size={16} /> Nuevo proveedor</Button>} />
       <div className="relative mb-3 max-w-md">
         <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
         <Input className="pl-9" placeholder="Buscar por nombre o RUC…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
@@ -56,8 +58,8 @@ export default function Suppliers() {
                 <td className="px-3 py-2"><Badge ok={s.active !== false}>{s.active !== false ? 'Activo' : 'Inactivo'}</Badge></td>
                 <td className="px-3 py-2">
                   <div className="flex justify-end gap-1">
-                    <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(s)} title="Editar"><Pencil size={15} /></button>
-                    <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setDeleting(s)} title="Eliminar"><Trash2 size={15} /></button>
+                    {can([UI.proveedores], 'edit') && <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(s)} title="Editar"><Pencil size={15} /></button>}
+                    {can([UI.proveedores], 'delete') && <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setDeleting(s)} title="Eliminar"><Trash2 size={15} /></button>}
                   </div>
                 </td>
               </tr>

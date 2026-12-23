@@ -11,13 +11,12 @@ export const UI = {
   procesarPagos: 24, repPorCobrar: 23, periodos: 39,
   stockAlmacenes: 35, stockTiendas: 36, monitoreo: 38,
   boleta: 19, factura: 41, prestamos: 48, prestamosPagos: 49, reestructuracion: 50,
-  importar: 40, menuInicio: 2, tiendasAdmin: 25, almacenesAdmin: 26, comisiones: 60, gastos: 61,
+  importar: 40, menuInicio: 2, tiendasAdmin: 25, almacenesAdmin: 26, comisiones: 60, gastos: 61, estadoApartados: 63, auditoria: 64,
 } as const
 
 /** Gerente (aprueba rendiciones de gastos): quien tiene acceso a Administración; igual que ADMIN_SCREENS de app/permissions.py. */
 export const MANAGER_SCREENS = [UI.usuarios, UI.roles, UI.permisos, UI.convenios, UI.eliminados]
 
-export const ADMIN_SCREENS = [UI.usuarios, UI.roles, UI.permisos, UI.convenios, UI.eliminados, UI.importar, UI.menuInicio]
 
 /** ¿El usuario puede hacer `action` en alguna de las pantallas? Sin pantallas = libre. El Administrador puede todo. */
 export function can(user: User | null, screens: readonly number[] | undefined, action: PermAction = 'view'): boolean {
@@ -31,4 +30,10 @@ export function can(user: User | null, screens: readonly number[] | undefined, a
 export function useCan() {
   const { user } = useAuth()
   return (screens: readonly number[] | undefined, action: PermAction = 'view') => can(user, screens, action)
+}
+
+/** ¿El usuario puede abrir algo que pide `action`? Sin «ver» no se abre nada. */
+export function useCanOpen() {
+  const can = useCan()
+  return (screens: readonly number[] | undefined, action: PermAction = 'view') => can(screens) && can(screens, action)
 }

@@ -36,12 +36,17 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   })
 
+  // La contraseña se cambió mientras este pedido viajaba con la sesión anterior: se repite con la nueva
+  const latest = tokenStore.get()
+  if (res.status === 401 && path !== '/auth/login' && token && latest && latest !== token) return api<T>(path, opts)
+
   const json = await res.json().catch(() => null)
   if (!res.ok || json?.success === false) {
     if (res.status === 401 && path !== '/auth/login') {
       tokenStore.clear()
       window.dispatchEvent(new Event('gnsis:logout'))
     }
+    if (res.status === 403) window.dispatchEvent(new Event('gnsis:perms')) // quizá le cambiaron los permisos: se vuelven a leer
     throw new ApiError(res.status, json?.message ?? `Error ${res.status}`, json?.errors)
   }
   return json as T
