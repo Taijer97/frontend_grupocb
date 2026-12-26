@@ -62,7 +62,7 @@ export default function CreditDetail({ id, onClose, onOpen }: { id: number; onCl
   const [deleting, setDeleting] = useState(false)
 
   return (
-    <Modal wide open title={c ? `Crédito #${c.id} · Contrato ${c.contract}` : `Crédito #${id}`} onClose={onClose}
+    <Modal wide="xl" open title={c ? `Crédito #${c.id} · Contrato ${c.contract}` : `Crédito #${id}`} onClose={onClose}
       footer={<>
         {c && !c.pending_deletion && can([UI.creditos], 'delete') && (
           <Button variant="secondary" className="mr-auto !text-red-600" onClick={() => setDeleting(true)}><Trash2 size={16} /> Solicitar eliminación</Button>
@@ -92,98 +92,105 @@ export default function CreditDetail({ id, onClose, onOpen }: { id: number; onCl
               </ul>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <CreditStatusBadge status={c.status} overdue={c.overdue_count} />
-            {c.refinanced_into && (
-              <span className="text-xs text-sky-700">Su saldo pasó al <button type="button" className="underline" onClick={() => onOpen(c.refinanced_into!)}>crédito #{c.refinanced_into}</button></span>
-            )}
-            {c.refinances.length > 0 && (
-              <span className="text-xs text-sky-700">Refinancia {c.refinances.map((r) => <button key={r} type="button" className="mr-1 underline max-sm:px-1.5 max-sm:py-2" onClick={() => onOpen(r)}>#{r}</button>)}</span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 rounded-md bg-slate-50 p-3 text-center">
-            <div><div className="text-xs text-slate-500">Monto</div><div className="text-base font-semibold tabular-nums">{money(c.amount)}</div></div>
-            <div><div className="text-xs text-slate-500">Pagado</div><div className="text-base font-semibold text-brand-700 tabular-nums">{money(c.paid_amount)}</div></div>
-            <div><div className="text-xs text-slate-500">Saldo</div><div className={`text-base font-semibold tabular-nums ${c.overdue_count ? 'text-red-700' : ''}`}>{money(c.debt)}</div></div>
-          </div>
-
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div className="col-span-2"><dt className="text-xs text-slate-500">Cliente</dt>
-              <dd className="font-medium">{c.cus_name}</dd>
-              <dd className="text-xs text-slate-500">DNI {c.cus_idn ?? '—'}{c.cus_codmod ? ` · Cód. modular ${c.cus_codmod}` : ''}{c.cus_phone ? ` · Cel. ${c.cus_phone}` : ''}</dd>
-            </div>
-            <div><dt className="text-xs text-slate-500">Fecha</dt><dd className="font-medium">{fmtDate(c.date)}</dd></div>
-            <div><dt className="text-xs text-slate-500">Convenio · forma de pago</dt><dd className="font-medium">{c.agreement ?? '—'} · {c.paymentmethod}</dd></div>
-            <div><dt className="text-xs text-slate-500">Cuotas</dt><dd className="font-medium">{c.num_installments} × {money(c.installment_amount)} · {FREQ[c.payment_frequency ?? ''] ?? '—'}</dd></div>
-            <div><dt className="text-xs text-slate-500">Tienda · vendedor</dt><dd className="font-medium">{c.store_name} · {c.salesman ?? '—'}</dd></div>
-            {c.workcenter && <div className="col-span-2"><dt className="text-xs text-slate-500">Centro de trabajo</dt><dd>{c.workcenter}</dd></div>}
-            <div><dt className="text-xs text-slate-500">Registrado por</dt><dd>{c.add_by ?? '—'} · {fmtDate(c.add_time)}</dd></div>
-            {note && <div className="col-span-full"><dt className="text-xs text-slate-500">Nota</dt><dd className="whitespace-pre-line">{note}</dd></div>}
-          </dl>
-
-          <div className="flex gap-1 border-b border-slate-200">
-            {([['cuotas', `Cronograma (${c.installments.length})`], ['pagos', `Pagos (${c.payments.length})`], ['productos', `Productos (${c.lines.length})`]] as const).map(([k, label]) => (
-              <button key={k} type="button" onClick={() => setTab(k)}
-                className={`-mb-px border-b-2 px-3 py-1.5 text-sm max-sm:flex-auto max-sm:px-1 max-sm:whitespace-nowrap max-sm:py-2.5 max-sm:text-[13px] ${tab === k ? 'border-brand-600 font-medium text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>{label}</button>
-            ))}
-          </div>
-
-          {tab === 'cuotas' && (
-            <div className="max-h-80 overflow-y-auto rounded-md border border-slate-200">
-              <table className="w-full max-sm:text-xs [&_td]:max-sm:px-1.5 [&_td]:max-sm:py-1.5 [&_th]:max-sm:px-1.5 [&_th]:max-sm:text-[10px]">
-                <thead className="sticky top-0 bg-slate-50 text-left text-xs uppercase text-slate-500">
-                  <tr><th className="px-2 py-1.5">Nº</th><th className="px-2 py-1.5">Vence</th><th className="px-2 py-1.5 text-right">Cuota</th><th className="px-2 py-1.5 text-right">Pagado</th><th className="px-2 py-1.5 text-right">Saldo</th><th className="px-2 py-1.5 max-sm:hidden" /></tr>
-                </thead>
-                <tbody>
-                  {c.installments.map((i) => (
-                    <tr key={i.id} className={`border-t border-slate-100 ${i.overdue ? 'bg-red-50/60' : ''}`}>
-                      <td className="px-2 py-1 tabular-nums">{i.num}</td>
-                      <td className="px-2 py-1 whitespace-nowrap">{fmtDate(i.date)}
-                        {(i.additional || i.closed || i.overdue) && (
-                          <div className="text-[10px] text-slate-500 sm:hidden">
-                            {[i.additional && 'adicional', i.closed ? 'cerrada' : i.overdue && 'vencida'].filter(Boolean).join(' · ')}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-2 py-1 text-right tabular-nums">{money(i.amount)}</td>
-                      <td className="px-2 py-1 text-right tabular-nums">{Number(i.paid_amount) ? money(i.paid_amount) : '—'}</td>
-                      <td className={`px-2 py-1 text-right tabular-nums ${i.overdue ? 'font-medium text-red-700' : ''}`}>{Number(i.debt) ? money(i.debt) : '—'}</td>
-                      <td className="px-2 py-1 text-xs whitespace-nowrap text-slate-500 max-sm:hidden">
-                        {i.additional && <span className="mr-1 rounded bg-slate-100 px-1">adicional</span>}
-                        {i.closed ? 'cerrada' : i.overdue ? <span className="text-red-700">vencida</span> : ''}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {tab === 'pagos' && (
-            c.payments.length === 0 ? <p className="py-4 text-center text-slate-500">Sin pagos registrados.</p> : (
-              <div className="max-h-80 overflow-y-auto rounded-md border border-slate-200">
-                <table className="w-full max-sm:text-xs [&_td]:max-sm:px-1.5 [&_td]:max-sm:py-1.5 [&_th]:max-sm:px-1.5 [&_th]:max-sm:text-[10px]">
-                  <thead className="sticky top-0 bg-slate-50 text-left text-xs uppercase text-slate-500">
-                    <tr><th className="px-2 py-1.5">Fecha</th><th className="px-2 py-1.5">Cuota</th><th className="px-2 py-1.5">Forma</th><th className="px-2 py-1.5 text-right">Monto</th><th className="px-2 py-1.5 max-sm:hidden">Nota</th></tr>
-                  </thead>
-                  <tbody>
-                    {c.payments.map((p) => (
-                      <tr key={p.id} className="border-t border-slate-100">
-                        <td className="px-2 py-1 whitespace-nowrap">{fmtDate(p.date)}</td>
-                        <td className="px-2 py-1">{p.installment_num ?? 'Inicial'}</td>
-                        <td className="px-2 py-1 text-xs">{p.method}{p.note && <div className="text-[10px] break-words text-slate-500 sm:hidden">{htmlToText(p.note)}</div>}</td>
-                        <td className="px-2 py-1 text-right tabular-nums">{money(p.amount)}</td>
-                        <td className="px-2 py-1 text-xs text-slate-500 max-sm:hidden">{htmlToText(p.note)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          {/* En PC: datos a la izquierda y cronograma, pagos y productos a la derecha. En pantallas angostas, uno debajo del otro. */}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-6">
+            <div className="min-w-0 space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <CreditStatusBadge status={c.status} overdue={c.overdue_count} />
+                {c.refinanced_into && (
+                  <span className="text-xs text-sky-700">Su saldo pasó al <button type="button" className="underline" onClick={() => onOpen(c.refinanced_into!)}>crédito #{c.refinanced_into}</button></span>
+                )}
+                {c.refinances.length > 0 && (
+                  <span className="text-xs text-sky-700">Refinancia {c.refinances.map((r) => <button key={r} type="button" className="mr-1 underline max-sm:px-1.5 max-sm:py-2" onClick={() => onOpen(r)}>#{r}</button>)}</span>
+                )}
               </div>
-            )
-          )}
 
-          {tab === 'productos' && <SaleLines lines={c.lines} onOpenCredit={onOpen} />}
+              <div className="grid grid-cols-3 gap-2 rounded-md bg-slate-50 p-3 text-center">
+                <div><div className="text-xs text-slate-500">Monto</div><div className="text-base font-semibold tabular-nums">{money(c.amount)}</div></div>
+                <div><div className="text-xs text-slate-500">Pagado</div><div className="text-base font-semibold text-brand-700 tabular-nums">{money(c.paid_amount)}</div></div>
+                <div><div className="text-xs text-slate-500">Saldo</div><div className={`text-base font-semibold tabular-nums ${c.overdue_count ? 'text-red-700' : ''}`}>{money(c.debt)}</div></div>
+              </div>
+
+              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2 lg:gap-y-4">
+                <div className="col-span-2"><dt className="text-xs text-slate-500">Cliente</dt>
+                  <dd className="font-medium">{c.cus_name}</dd>
+                  <dd className="text-xs text-slate-500">DNI {c.cus_idn ?? '—'}{c.cus_codmod ? ` · Cód. modular ${c.cus_codmod}` : ''}{c.cus_phone ? ` · Cel. ${c.cus_phone}` : ''}</dd>
+                </div>
+                <div><dt className="text-xs text-slate-500">Fecha</dt><dd className="font-medium">{fmtDate(c.date)}</dd></div>
+                <div><dt className="text-xs text-slate-500">Convenio · forma de pago</dt><dd className="font-medium">{c.agreement ?? '—'} · {c.paymentmethod}</dd></div>
+                <div><dt className="text-xs text-slate-500">Cuotas</dt><dd className="font-medium">{c.num_installments} × {money(c.installment_amount)} · {FREQ[c.payment_frequency ?? ''] ?? '—'}</dd></div>
+                <div><dt className="text-xs text-slate-500">Tienda · vendedor</dt><dd className="font-medium">{c.store_name} · {c.salesman ?? '—'}</dd></div>
+                {c.workcenter && <div className="col-span-2"><dt className="text-xs text-slate-500">Centro de trabajo</dt><dd>{c.workcenter}</dd></div>}
+                <div><dt className="text-xs text-slate-500">Registrado por</dt><dd>{c.add_by ?? '—'} · {fmtDate(c.add_time)}</dd></div>
+                {note && <div className="col-span-full"><dt className="text-xs text-slate-500">Nota</dt><dd className="whitespace-pre-line">{note}</dd></div>}
+              </dl>
+            </div>
+
+            <div className="min-w-0 space-y-4 lg:border-l lg:border-slate-200 lg:pl-6">
+              <div className="flex gap-1 border-b border-slate-200">
+                {([['cuotas', `Cronograma (${c.installments.length})`], ['pagos', `Pagos (${c.payments.length})`], ['productos', `Productos (${c.lines.length})`]] as const).map(([k, label]) => (
+                  <button key={k} type="button" onClick={() => setTab(k)}
+                    className={`-mb-px border-b-2 px-3 py-1.5 text-sm max-sm:flex-auto max-sm:px-1 max-sm:whitespace-nowrap max-sm:py-2.5 max-sm:text-[13px] ${tab === k ? 'border-brand-600 font-medium text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>{label}</button>
+                ))}
+              </div>
+
+              {tab === 'cuotas' && (
+                <div className="max-h-80 overflow-y-auto lg:max-h-[max(20rem,calc(100dvh-20rem))] rounded-md border border-slate-200">
+                  <table className="w-full max-sm:text-xs [&_td]:max-sm:px-1.5 [&_td]:max-sm:py-1.5 [&_th]:max-sm:px-1.5 [&_th]:max-sm:text-[10px]">
+                    <thead className="sticky top-0 bg-slate-50 text-left text-xs uppercase text-slate-500">
+                      <tr><th className="px-2 py-1.5">Nº</th><th className="px-2 py-1.5">Vence</th><th className="px-2 py-1.5 text-right">Cuota</th><th className="px-2 py-1.5 text-right">Pagado</th><th className="px-2 py-1.5 text-right">Saldo</th><th className="px-2 py-1.5 max-sm:hidden" /></tr>
+                    </thead>
+                    <tbody>
+                      {c.installments.map((i) => (
+                        <tr key={i.id} className={`border-t border-slate-100 ${i.overdue ? 'bg-red-50/60' : ''}`}>
+                          <td className="px-2 py-1 tabular-nums">{i.num}</td>
+                          <td className="px-2 py-1 whitespace-nowrap">{fmtDate(i.date)}
+                            {(i.additional || i.closed || i.overdue) && (
+                              <div className="text-[10px] text-slate-500 sm:hidden">
+                                {[i.additional && 'adicional', i.closed ? 'cerrada' : i.overdue && 'vencida'].filter(Boolean).join(' · ')}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-2 py-1 text-right tabular-nums">{money(i.amount)}</td>
+                          <td className="px-2 py-1 text-right tabular-nums">{Number(i.paid_amount) ? money(i.paid_amount) : '—'}</td>
+                          <td className={`px-2 py-1 text-right tabular-nums ${i.overdue ? 'font-medium text-red-700' : ''}`}>{Number(i.debt) ? money(i.debt) : '—'}</td>
+                          <td className="px-2 py-1 text-xs whitespace-nowrap text-slate-500 max-sm:hidden">
+                            {i.additional && <span className="mr-1 rounded bg-slate-100 px-1">adicional</span>}
+                            {i.closed ? 'cerrada' : i.overdue ? <span className="text-red-700">vencida</span> : ''}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {tab === 'pagos' && (
+                c.payments.length === 0 ? <p className="py-4 text-center text-slate-500">Sin pagos registrados.</p> : (
+                  <div className="max-h-80 overflow-y-auto lg:max-h-[max(20rem,calc(100dvh-20rem))] rounded-md border border-slate-200">
+                    <table className="w-full max-sm:text-xs [&_td]:max-sm:px-1.5 [&_td]:max-sm:py-1.5 [&_th]:max-sm:px-1.5 [&_th]:max-sm:text-[10px]">
+                      <thead className="sticky top-0 bg-slate-50 text-left text-xs uppercase text-slate-500">
+                        <tr><th className="px-2 py-1.5">Fecha</th><th className="px-2 py-1.5">Cuota</th><th className="px-2 py-1.5">Forma</th><th className="px-2 py-1.5 text-right">Monto</th><th className="px-2 py-1.5 max-sm:hidden">Nota</th></tr>
+                      </thead>
+                      <tbody>
+                        {c.payments.map((p) => (
+                          <tr key={p.id} className="border-t border-slate-100">
+                            <td className="px-2 py-1 whitespace-nowrap">{fmtDate(p.date)}</td>
+                            <td className="px-2 py-1">{p.installment_num ?? 'Inicial'}</td>
+                            <td className="px-2 py-1 text-xs">{p.method}{p.note && <div className="text-[10px] break-words text-slate-500 sm:hidden">{htmlToText(p.note)}</div>}</td>
+                            <td className="px-2 py-1 text-right tabular-nums">{money(p.amount)}</td>
+                            <td className="px-2 py-1 text-xs text-slate-500 max-sm:hidden">{htmlToText(p.note)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )
+              )}
+
+              {tab === 'productos' && <SaleLines lines={c.lines} onOpenCredit={onOpen} />}
+            </div>
+          </div>
         </div>
       )}
       {deleting && c && <DeleteContractDialog credit={c} onClose={() => setDeleting(false)} />}

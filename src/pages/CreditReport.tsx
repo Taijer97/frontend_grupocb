@@ -40,10 +40,10 @@ const n = (v: string | number | null | undefined) => Number(v ?? 0)
 type CalState = 'unpaid' | 'paid' | 'partial' | 'pending' | 'refinanced'
 const CAL: Record<CalState, { label: string; cell: string; amount: string }> = {
   unpaid: { label: 'No pagado', cell: 'bg-white text-black border-black', amount: 'line-through decoration-2' },
-  paid: { label: 'Pagado', cell: 'bg-blue-50 text-blue-800 border-blue-500', amount: '' },
-  partial: { label: 'Pagado parcialmente', cell: 'bg-yellow-100 text-yellow-900 border-yellow-500', amount: '' },
-  pending: { label: 'Por vencer o pendiente', cell: 'bg-green-50 text-green-800 border-green-500', amount: '' },
-  refinanced: { label: 'Refinanciada', cell: 'bg-slate-100 text-slate-600 border-slate-400', amount: '' },
+  paid: { label: 'Pagado', cell: 'bg-blue-50 text-blue-800 border-blue-300', amount: '' },
+  partial: { label: 'Pagado parcialmente', cell: 'bg-yellow-100 text-yellow-900 border-yellow-400', amount: '' },
+  pending: { label: 'Por vencer o pendiente', cell: 'bg-green-50 text-green-800 border-green-300', amount: '' },
+  refinanced: { label: 'Refinanciada', cell: 'bg-slate-100 text-slate-600 border-slate-300', amount: '' },
 }
 
 function calStateOf(i: Installment, refinanced: boolean): CalState {
@@ -251,25 +251,12 @@ export default function CreditReport() {
 
             {show.calendar && data.years.length > 0 && (
               <Section title="Calendario de cuotas" className="avoid-break mt-5">
-                {/* Celular: dos semestres por año, para que las cuotas no se encimen. Pantalla grande e impresión: los 12 meses. */}
-                {[[0, 6], [6, 12]].map(([from, to]) => (
-                  <table key={from} className="mb-1 w-full table-fixed border-separate border-spacing-0.5 text-[10.5px] sm:hidden print:hidden">
-                    <thead><tr className="text-slate-500">
-                      <th className="w-11 text-left font-medium">Año</th>
-                      {MONTHS.slice(from, to).map((m) => <th key={m} className="font-medium">{m.slice(0, 3)}</th>)}
-                    </tr></thead>
-                    <tbody>
-                      {data.years.filter(([, months]) => months.slice(from, to).some((l) => l.length)).map(([year, months]) => (
-                        <tr key={year}>
-                          <td className="font-semibold">{year}</td>
-                          {months.slice(from, to).map((list, m) => <td key={m} className="align-top">{list.map((i) => <CalCell key={i.id} i={i} refi={refi} />)}</td>)}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                ))}
+                {/* Celular: un bloque por año, en orden, con seis meses por fila. Pantalla grande e impresión: los 12 meses en una fila. */}
+                <div className="space-y-3 sm:hidden print:hidden">
+                  {data.years.map(([year, months]) => <CalYear key={year} year={year} months={months} refi={refi} />)}
+                </div>
                 <div className="hidden sm:block print:block">
-                  <table className="w-full table-fixed border-separate border-spacing-0.5 text-[10.5px]">
+                  <table className="w-full table-fixed border-separate border-spacing-x-0.5 border-spacing-y-1 text-[10.5px]">
                     <thead><tr className="text-slate-500">
                       <th className="w-10 text-left font-medium">Año</th>
                       {MONTHS.map((m) => <th key={m} className="font-medium">{m.slice(0, 3)}</th>)}
@@ -278,7 +265,7 @@ export default function CreditReport() {
                       {data.years.map(([year, months]) => (
                         <tr key={year}>
                           <td className="font-semibold">{year}</td>
-                          {months.map((list, m) => <td key={m} className="align-top">{list.map((i) => <CalCell key={i.id} i={i} refi={refi} />)}</td>)}
+                          {months.map((list, m) => <td key={m} className="align-top"><CalMonth list={list} refi={refi} /></td>)}
                         </tr>
                       ))}
                     </tbody>
@@ -464,25 +451,57 @@ function Kpi({ label, value, hint, tone = '', strong }: { label: string; value: 
 function CalendarLegend({ refinanced }: { refinanced: boolean }) {
   const keys: CalState[] = ['unpaid', 'paid', 'partial', 'pending', ...(refinanced ? ['refinanced' as const] : [])]
   return (
-    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-slate-700">
+    <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[10px] text-slate-600 sm:mt-1.5 sm:flex sm:flex-wrap sm:gap-y-1 print:mt-1.5 print:flex print:flex-wrap print:gap-y-1">
       {keys.map((s) => (
         <span key={s} className="inline-flex items-center gap-1">
-          <span className={`inline-block h-3.5 w-8 rounded border text-center text-[8.5px] leading-3 tabular-nums ${CAL[s].cell}`}>
+          <span className={`inline-block h-3.5 w-8 shrink-0 rounded border text-center text-[8.5px] leading-3 tabular-nums ${CAL[s].cell}`}>
             <span className={CAL[s].amount}>0.00</span>
           </span>
-          {s === 'partial' ? 'Pagado parcialmente (lo cobrado)' : CAL[s].label}
+          {s === 'partial' ? 'Pagado en parte (lo cobrado)' : CAL[s].label}
         </span>
       ))}
       <span className="inline-flex items-center gap-1">
-        <span className="inline-block h-3.5 w-8 rounded border border-slate-300 text-center text-[8.5px] leading-3 font-semibold text-red-600">-0.00</span>
+        <span className="inline-block h-3.5 w-8 shrink-0 rounded border border-slate-300 text-center text-[8.5px] leading-3 font-semibold text-red-600">-0.00</span>
         Descuento
       </span>
       <span className="inline-flex items-center gap-1">
-        <span className={`inline-block h-3.5 w-8 rounded border text-center text-[8.5px] leading-3 italic tabular-nums ${CAL.pending.cell}`}>0.00</span>
+        <span className={`inline-block h-3.5 w-8 shrink-0 rounded border text-center text-[8.5px] leading-3 italic tabular-nums ${CAL.pending.cell}`}>0.00</span>
         Cuota adicional (cursiva)
       </span>
     </div>
   )
+}
+
+/** Un año del calendario en pantallas angostas; el semestre sin cuotas no se muestra. */
+function CalYear({ year, months, refi }: { year: number; months: Installment[][]; refi: boolean }) {
+  const count = months.reduce((s, l) => s + l.length, 0)
+  return (
+    <div>
+      <div className="mb-1 flex items-center gap-2">
+        <span className="text-[13px] font-bold text-slate-800">{year}</span>
+        <span className="h-px flex-1 bg-slate-200" />
+        <span className="text-[10px] text-slate-500">{count} cuota{count === 1 ? '' : 's'}</span>
+      </div>
+      <div className="space-y-1.5">
+        {[0, 6].filter((from) => months.slice(from, from + 6).some((l) => l.length)).map((from) => (
+          <div key={from} className="grid grid-cols-6 gap-1">
+            {months.slice(from, from + 6).map((list, m) => (
+              <div key={m} className="min-w-0">
+                <div className={`mb-0.5 text-center text-[10px] ${list.length ? 'font-medium text-slate-600' : 'text-slate-400'}`}>{MONTHS[from + m].slice(0, 3)}</div>
+                <CalMonth list={list} refi={refi} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Las cuotas de un mes; sin cuotas queda un hueco tenue, para que la fila no se vea cortada. */
+function CalMonth({ list, refi }: { list: Installment[]; refi: boolean }) {
+  if (!list.length) return <div className="h-7 rounded bg-slate-50" />
+  return list.map((i) => <CalCell key={i.id} i={i} refi={refi} />)
 }
 
 /** Casilla de una cuota en el «Calendario de cuotas». */
@@ -494,9 +513,9 @@ function CalCell({ i, refi }: { i: Installment; refi: boolean }) {
   const partial = state === 'partial'
   return (
     <div title={`Cuota ${i.num}${i.additional ? ' (adicional)' : ''} · ${st.label}${partial ? ` · cobrado ${money(i.paid_amount)} de ${money(i.amount)}` : ''}${disc > 0 ? ` · descuento ${money(disc)}` : ''}`}
-      className={`mb-0.5 rounded border px-0.5 py-0.5 text-center tabular-nums ${st.cell} ${i.additional ? 'italic' : ''}`}>
+      className={`mb-0.5 rounded border px-0.5 py-[3px] text-center tabular-nums ${st.cell} ${i.additional ? 'italic' : ''}`}>
       <div className="text-[8.5px] leading-none opacity-70">#{i.num}{i.additional ? ' ad.' : ''}</div>
-      <div className={`text-[9.5px] leading-tight ${st.amount} ${partial ? 'font-semibold' : ''}`}>{money(partial ? i.paid_amount : i.amount, '')}</div>
+      <div className={`text-[9.5px] leading-tight tracking-tight sm:tracking-normal print:tracking-normal ${st.amount} ${partial ? 'font-semibold' : ''}`}>{money(partial ? i.paid_amount : i.amount, '')}</div>
       {disc > 0 && <div className="text-[9px] leading-tight font-semibold text-red-600">-{money(disc, '')}</div>}
     </div>
   )
