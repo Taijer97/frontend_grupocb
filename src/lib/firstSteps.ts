@@ -95,6 +95,7 @@ const TASKS: Task[] = [
 
 /** Qué se enseña a cada rol, en orden. Si alguien tiene varios, vale el primero de esta lista. */
 const BY_ROLE: [role: string, tasks: string[]][] = [
+  ['Desarrollador', ['usuario', 'permisos', 'eliminados', 'planilla', 'cobros']],
   ['Administrador', ['usuario', 'permisos', 'eliminados', 'planilla', 'cobros']],
   ['Adm. General', ['planilla', 'cobros', 'por-cobrar', 'eliminados', 'usuario']],
   ['Adm. Sucursal', ['evaluacion', 'contrato', 'movimiento', 'por-cobrar', 'gasto']],

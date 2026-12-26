@@ -89,7 +89,7 @@ export default function AdminPermissions() {
         </Field></div>
         {role?.is_admin && (
           <p className="flex items-center gap-1.5 pb-2 text-sm text-slate-600">
-            <ShieldCheck size={16} className="text-brand-600" /> El rol Administrador siempre tiene todos los permisos.
+            <ShieldCheck size={16} className="text-brand-600" /> {role.name === 'Desarrollador' ? 'Tiene todos los permisos y es el único con el apartado Desarrollador.' : 'Tiene todos los permisos, salvo el apartado Desarrollador.'}
           </p>
         )}
         {!role?.is_admin && !can([UI.permisos], 'edit') && <p className="pb-2 text-sm text-slate-500">Solo lectura: tu rol no puede editar permisos.</p>}

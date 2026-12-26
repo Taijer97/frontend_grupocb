@@ -119,7 +119,9 @@ function UserForm({ id, onClose, onCreated }: { id: number | null; onClose: () =
     setForm({ ...emptyUser, ...loaded, ubigeo_id: null, password: undefined })
   }
   const set = <K extends keyof AdminUserInput>(k: K, v: AdminUserInput[K]) => setForm((f) => (f ? { ...f, [k]: v } : f))
-  const locked = !me?.permissions?.is_admin && !!loaded?.roles.includes('Administrador') // solo otro Administrador lo cambia
+  const roles = useRoles()
+  const lockedBy = roles.data?.find((r) => !r.assignable && loaded?.roles.includes(r.name))?.name // solo alguien con ese rol lo cambia
+  const locked = !!lockedBy
   const editable = id === null ? can([UI.usuarios], 'add') : can([UI.usuarios], 'edit') && !locked
 
   const save = useMutation({
@@ -139,7 +141,7 @@ function UserForm({ id, onClose, onCreated }: { id: number | null; onClose: () =
         {editable && <Button type="submit" form="user-form" disabled={save.isPending || !form}>{id === null ? 'Crear usuario' : 'Guardar datos'}</Button>}</>}>
       {!form ? <p className="text-sm text-slate-500">Cargando…</p> : (
         <div className="space-y-6">
-          {locked && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">Es un Administrador: solo otro Administrador puede cambiar sus datos, accesos o contraseña.</p>}
+          {locked && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">Es {lockedBy}: solo otro {lockedBy} puede cambiar sus datos, accesos o contraseña.</p>}
           <form id="user-form" className="grid grid-cols-1 gap-3 sm:grid-cols-3" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
             <div className="sm:col-span-3"><ErrorBox error={save.error} /></div>
             <fieldset disabled={!editable} className="contents">
@@ -170,7 +172,7 @@ function UserForm({ id, onClose, onCreated }: { id: number | null; onClose: () =
 
           {id !== null && loaded && (
             <>
-              <AccessEditor user={loaded} editable={editable} canGiveAdmin={!!me?.permissions?.is_admin} />
+              <AccessEditor user={loaded} editable={editable} />
               {editable && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
                   <div className="min-w-0">
@@ -202,7 +204,7 @@ function UserForm({ id, onClose, onCreated }: { id: number | null; onClose: () =
   )
 }
 
-function AccessEditor({ user, editable, canGiveAdmin }: { user: AdminUser; editable: boolean; canGiveAdmin: boolean }) {
+function AccessEditor({ user, editable }: { user: AdminUser; editable: boolean }) {
   const qc = useQueryClient()
   const stores = useStores()
   const roles = useQuery({ queryKey: ['admin', 'roles'], queryFn: () => api<ApiList<Role>>('/admin/roles').then((r) => r.data) })
@@ -257,7 +259,7 @@ function AccessEditor({ user, editable, canGiveAdmin }: { user: AdminUser; edita
                 </td>
                 <td className="rt-wide px-3 py-1.5">
                   <Select disabled={!editable} value={r.profile_id} onChange={(e) => update(i, { profile_id: Number(e.target.value) })} aria-label="Rol">
-                    {roles.data?.map((x) => <option key={x.id} value={x.id} disabled={x.is_admin && !canGiveAdmin}>{x.name}</option>)}
+                    {roles.data?.map((x) => <option key={x.id} value={x.id} disabled={!x.assignable}>{x.name}</option>)}
                   </Select>
                 </td>
                 <td className="px-3 py-1.5">

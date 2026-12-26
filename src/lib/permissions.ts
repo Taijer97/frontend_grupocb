@@ -18,12 +18,17 @@ export const UI = {
 export const MANAGER_SCREENS = [UI.usuarios, UI.roles, UI.permisos, UI.convenios, UI.eliminados]
 
 
-/** ¿El usuario puede hacer `action` en alguna de las pantallas? Sin pantallas = libre. El Administrador puede todo. */
+/** Apartado Desarrollador: solo de ese rol. */
+const DEV_SCREENS: readonly number[] = [UI.estadoApartados, UI.auditoria]
+
+/** ¿El usuario puede hacer `action` en alguna de las pantallas? Sin pantallas = libre. El Desarrollador puede todo; el Administrador, todo menos ese apartado. */
 export function can(user: User | null, screens: readonly number[] | undefined, action: PermAction = 'view'): boolean {
   if (!screens || screens.length === 0) return true
   if (!user) return false
   const p = user.permissions
-  if (!p || p.is_admin) return !!p?.is_admin
+  if (!p) return false
+  if (p.is_dev) return true
+  if (p.is_admin) return screens.some((s) => !DEV_SCREENS.includes(s))
   return screens.some((s) => p.screens[String(s)]?.includes(action))
 }
 

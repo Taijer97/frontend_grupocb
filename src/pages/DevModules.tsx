@@ -61,7 +61,7 @@ export default function DevModules() {
         </p>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li><b>En funcionamiento:</b> lo abre quien tenga permiso.</li>
-          <li><b>En desarrollo:</b> solo lo abren los administradores y los roles con permiso en «Estado de apartados». A los demás no les sale en el menú y, si entran, ven el aviso que escribas.</li>
+          <li><b>En desarrollo:</b> solo lo abre el rol Desarrollador. A los demás, incluidos los administradores, no les sale en el menú y, si entran, ven el aviso que escribas.</li>
           <li><b>Ojo tachado:</b> no sale en el menú de nadie. Es el mismo ajuste de Administración › Menú de inicio.</li>
         </ul>
       </div>

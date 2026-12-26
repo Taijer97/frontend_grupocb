@@ -12,7 +12,8 @@ export interface ApiList<T> {
 export type PermAction = 'view' | 'add' | 'edit' | 'delete'
 
 export interface UserPerms {
-  is_admin: boolean
+  is_admin: boolean // Administrador o Desarrollador
+  is_dev?: boolean
   roles: string[]
   screens: Record<string, PermAction[]> // id de pantalla (userinterface) → acciones permitidas
 }
@@ -718,7 +719,7 @@ export interface AdminUserInput {
   password?: string
 }
 
-export interface Role { id: number; name: string; users: number; is_admin: boolean }
+export interface Role { id: number; name: string; users: number; is_admin: boolean; assignable: boolean }
 export interface Screen { id: number; parent_id: number | null; name: string; position: number }
 export interface PermRow { ui_id: number; view: boolean; add: boolean; edit: boolean; delete: boolean }
 

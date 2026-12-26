@@ -37,7 +37,7 @@ export default function AdminRoles() {
                   <div className="flex items-center gap-2 font-medium">
                     {r.is_admin && <ShieldCheck size={15} className="text-brand-600" />} {r.name}
                   </div>
-                  {r.is_admin && <div className="text-xs text-slate-500">Puede todo, siempre. No se puede renombrar ni eliminar.</div>}
+                  {r.is_admin && <div className="text-xs text-slate-500">{r.name === 'Desarrollador' ? 'Puede todo, siempre.' : 'Puede todo, salvo el apartado Desarrollador.'} No se puede renombrar ni eliminar.</div>}
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">
                   {can([UI.usuarios]) ? <Link className="hover:underline" to={`/admin/usuarios?rol=${r.id}`}>{r.users}</Link> : r.users}
