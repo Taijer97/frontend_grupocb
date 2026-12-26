@@ -20,6 +20,7 @@ import Login from './pages/Login'
 import Manufacturers from './pages/Manufacturers'
 import Credits from './pages/Credits'
 import CreditReport from './pages/CreditReport'
+import CreditEvaluationSheet from './pages/CreditEvaluationSheet'
 import CreditNoDebtLetter from './pages/CreditNoDebtLetter'
 import ExpenseCategories from './pages/ExpenseCategories'
 import ExpensePeriods from './pages/ExpensePeriods'
@@ -103,6 +104,7 @@ function Boot() {
 const PRINT_PATHS = [
   '/creditos/:id/reporte',
   '/creditos/:id/no-adeudo',
+  '/creditos/evaluacion/:id/hoja',
   '/gastos/reporte',
   '/cobranzas/procesar-pagos/reporte',
   '/prestamos/:id/recibo',
@@ -113,6 +115,7 @@ const PRINT_ROUTES = (
   <>
     <Route path="/creditos/:id/reporte" element={<CreditReport />} />
     <Route path="/creditos/:id/no-adeudo" element={<CreditNoDebtLetter />} />
+    <Route path="/creditos/evaluacion/:id/hoja" element={<CreditEvaluationSheet />} />
     <Route path="/gastos/reporte" element={<ExpenseReport />} />
     <Route path="/cobranzas/procesar-pagos/reporte" element={<ProcessPaymentsReport />} />
     <Route path="/prestamos/:id/recibo" element={<PLoanReceipt />} />

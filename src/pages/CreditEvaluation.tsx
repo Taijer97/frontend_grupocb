@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Camera, CheckCircle2, FileText, FileUp, QrCode, RefreshCw, Save, Search, XCircle } from 'lucide-react'
+import { AlertTriangle, Camera, CheckCircle2, ChevronRight, FileSignature, FileText, FileUp, PencilLine, Plus, Printer, QrCode, RefreshCw, Save, Search, Trash2, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import RegisterProgress from '../components/RegisterProgress'
-import { Button, ErrorBox, Field, Input, Modal, PageHeader, modalIsOpen } from '../components/ui'
+import { Button, ErrorBox, Field, Input, Modal, PageHeader, Select, modalIsOpen, useDebounced } from '../components/ui'
 import { api } from '../lib/api'
 import { fmtDate, fmtDateTime, money } from '../lib/format'
+import { useCanGo } from '../lib/menuConfig'
 import { cameraAvailable, isPdf, readQr, readQrFrame } from '../lib/qr'
 import { useStamped } from '../lib/registerProgress'
 import { toast } from '../lib/toast'
@@ -15,23 +16,24 @@ import { toast } from '../lib/toast'
  * (el usuario escribe el captcha del MINEDU) → liquidez con las reglas de la app de asesores.
  */
 
-type Concept = { concepto: string; monto: string }
-interface Boleta {
+export type Concept = { concepto: string; monto: string }
+export interface Boleta {
+  origen?: string // «manual» si se escribió a mano
   periodo: string; dni: string; apellidos: string; nombres: string; ugel: string; region: string; cargo: string
   centro_trabajo: string; tipo_servidor: string; regimen_ley: string; situacion: string; entidad_bancaria: string
   ingresos: Concept[]; descuentos: Concept[]
   total_ingresos: string; total_descuentos: string; neto_pagar: string
 }
 interface OpenCredit { id: number; contract: string; agreement: string | null; date: string; amount: string; debt: string; installment_amount: string | null; next_installment_date: string | null }
-interface EvalRow { id: number; period: string; status: Status; capacity: string; cb_discount: string; available: string; system_quota: string; note: string | null; add_by: string | null; add_time: string }
+export interface EvalRow { id: number; period: string; status: Status; capacity: string; cb_discount: string; available: string; system_quota: string; note: string | null; add_by: string | null; add_time: string }
 interface CustomerEval {
   dni: string
   customer: { id: number; name: string; agreement: string | null; workcenter: string | null; appointment: string | null; income: string | null; net_income: string | null; credit_limit: string | null; phone: string | null } | null
   credits: OpenCredit[]; system_quota: string; total_debt: string; history: EvalRow[]
 }
-type Status = 'APROBADO' | 'REDUCIR' | 'SIN_LIQUIDEZ'
-type Line = { concepto: string; monto: string; motivo: string }
-interface Result {
+export type Status = 'APROBADO' | 'REDUCIR' | 'SIN_LIQUIDEZ'
+export type Line = { concepto: string; monto: string; motivo: string }
+export interface Result {
   status: Status
   checks: { dni_match: boolean; boleta_dni: string; age_months: number | null; old: boolean; situacion: string | null; quota_diff: string }
   system_quota: string; priority_mode: boolean; subtract_ignored: boolean
@@ -46,62 +48,104 @@ const STATUS: Record<Status, { label: string; cls: string; icon: ReactNode }> = 
   REDUCIR: { label: 'Solo reduciendo la cuota', cls: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200', icon: <AlertTriangle size={22} /> },
   SIN_LIQUIDEZ: { label: 'Sin liquidez', cls: 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200', icon: <XCircle size={22} /> },
 }
-const STATUS_SHORT: Record<Status, string> = { APROBADO: 'Aprobado', REDUCIR: 'Reducir cuota', SIN_LIQUIDEZ: 'Sin liquidez' }
+/** Evaluación guardada: `result` es el de ese día, con la cuota y la fecha de entonces. */
+export interface SavedEval extends EvalRow { dni: string; customer_name: string; ugel: string; priority_mode: boolean; subtract_ignored: boolean; boleta: Boleta; result: Result; plan: SavedPlan | null }
+/** Crédito propuesto al guardar, con los montos de ese día. Las evaluaciones antiguas no lo tienen. */
+export interface SavedPlan {
+  amount: string; discount: string; net: string; months: number; refinance: boolean; carried: string; total: string; quota: string; limit: string; fits: boolean
+  credits: { contract: string; debt: string; installment_amount: string }[]
+}
+type ListRow = EvalRow & { dni: string; customer_name: string }
 
+export const STATUS_SHORT: Record<Status, string> = { APROBADO: 'Aprobado', REDUCIR: 'Reducir cuota', SIN_LIQUIDEZ: 'Sin liquidez' }
+
+
+const isDni = (v: string) => /^\d{8}$/.test(v)
+export const isManual = (b: Boleta) => b.origen === 'manual'
+export const useSavedEval = (id: number) => useQuery({
+  queryKey: ['credit-evaluation', id], enabled: id > 0, staleTime: Infinity,
+  queryFn: () => api<{ data: SavedEval }>(`/credit-evaluations/${id}`).then((r) => r.data),
+})
 
 export default function CreditEvaluation() {
   const qc = useQueryClient()
   const [sp, setSp] = useSearchParams()
   const dni = sp.get('dni') ?? ''
+  const savedId = Number(sp.get('ev')) || 0 // evaluación guardada que se está viendo
   const [dniInput, setDniInput] = useState(dni)
-  const [boleta, setBoleta] = useState<Boleta | null>(null)
+  const [read, setRead] = useState<Boleta | null>(null)
   const [pdf, setPdf] = useState<string | null>(null)
-  const [priority, setPriority] = useState(true)
-  const [subtract, setSubtract] = useState(false)
+  const [livePriority, setPriority] = useState(true)
+  const [liveSubtract, setSubtract] = useState(true)
   const [note, setNote] = useState('')
-  const [savedId, setSavedId] = useState<number | null>(null)
-  const [sim, setSim] = useState<string | null>(null) // resumen de la simulación, va en la nota al guardar
+  const [plan, setPlan] = useState<Plan | null>(null) // lo simulado: se guarda con la evaluación y pasa al contrato
+  const resultRef = useRef<HTMLDivElement>(null)
+  const canGo = useCanGo()
+
+  const saved = useSavedEval(savedId)
+  const viewing = savedId > 0
+  const boleta = viewing ? saved.data?.boleta ?? null : read
+  const priority = viewing ? saved.data?.priority_mode ?? true : livePriority
+  const subtract = viewing ? saved.data?.subtract_ignored ?? false : liveSubtract
 
   const cust = useQuery({
     queryKey: ['credit-eval', dni],
     queryFn: () => api<{ data: CustomerEval }>('/credit-eval/customer', { query: { dni } }).then((r) => r.data),
-    enabled: /^\d{8}$/.test(dni),
+    enabled: isDni(dni),
   })
   const preview = useQuery({
-    queryKey: ['credit-eval-preview', dni, boleta, priority, subtract],
-    queryFn: () => api<{ data: Result }>('/credit-eval/preview', { method: 'POST', body: { dni, boleta, priority_mode: priority, subtract_ignored: subtract } }).then((r) => r.data),
-    enabled: !!boleta && /^\d{8}$/.test(dni),
+    queryKey: ['credit-eval-preview', dni, read, priority, subtract],
+    queryFn: () => api<{ data: Result }>('/credit-eval/preview', { method: 'POST', body: { dni, boleta: read, priority_mode: priority, subtract_ignored: subtract } }).then((r) => r.data),
+    enabled: !viewing && !!read && isDni(dni),
+    placeholderData: (prev, q) => (q?.queryKey[1] === dni && q?.queryKey[2] === read ? prev : undefined), // al cambiar una opción no parpadea
   })
+  const result = viewing ? saved.data?.result : preview.data
   const save = useStamped(
-    () => api<{ data: { id: number } }>('/credit-evaluations', { method: 'POST', body: { dni, boleta, priority_mode: priority, subtract_ignored: subtract, note: [note.trim(), sim].filter(Boolean).join(' · ').slice(0, 500) || null } }),
-    (r) => { setSavedId(r.data.id); qc.invalidateQueries({ queryKey: ['credit-eval', dni] }) },
+    () => api<{ data: { id: number } }>('/credit-evaluations', { method: 'POST', body: { dni, boleta: read, priority_mode: priority, subtract_ignored: subtract, note: note.trim() || null, plan: plan && { amount: plan.amount, months: plan.n, refinance: plan.refi } } }),
+    (r) => {
+      setSp({ dni, ev: String(r.data.id) }, { replace: true })
+      qc.invalidateQueries({ queryKey: ['credit-eval', dni] })
+      qc.invalidateQueries({ queryKey: ['credit-evaluations'] })
+    },
   )
 
-  const reset = () => { setBoleta(null); setPdf(null); setNote(''); setSavedId(null); setPriority(true); setSubtract(false) }
+  const reset = () => { setRead(null); setPdf(null); setNote(''); setPlan(null); setPriority(true); setSubtract(true) }
+  const goDni = (v: string) => { setDniInput(v); setSp(v ? { dni: v } : {}, { replace: true }) }
   const search = (e: FormEvent) => {
     e.preventDefault()
     const v = dniInput.replace(/\D/g, '')
     if (v.length !== 8) return
     if (v !== dni) reset()
-    setSp(v ? { dni: v } : {}, { replace: true })
+    goDni(v)
+  }
+  const toResult = () => {
+    if (window.innerWidth < 1024) setTimeout(() => resultRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 150)
   }
   const onBoleta = (b: Boleta, p: string | null) => {
-    setBoleta(b); setPdf(p); setSavedId(null)
-    if (!dni && /^\d{8}$/.test(b.dni)) { setDniInput(b.dni); setSp({ dni: b.dni }, { replace: true }) }
+    setRead(b); setPdf(p); setNote(''); setPlan(null)
+    goDni(dni || (isDni(b.dni) ? b.dni : ''))
+    toResult()
   }
-  const openSaved = async (id: number) => {
-    const r = await api<{ data: { boleta: Boleta; priority_mode: boolean; subtract_ignored: boolean; note: string | null } }>(`/credit-evaluations/${id}`)
-    setBoleta(r.data.boleta); setPdf(null); setPriority(r.data.priority_mode); setSubtract(r.data.subtract_ignored); setNote(r.data.note ?? ''); setSavedId(id)
+  const openSaved = (id: number, of = dni) => { reset(); setDniInput(of); setSp({ dni: of, ev: String(id) }, { replace: true }); toResult() }
+  const again = () => {
+    if (!saved.data) return
+    reset()
+    setRead(saved.data.boleta); setPriority(saved.data.priority_mode); setSubtract(saved.data.subtract_ignored)
+    setSp({ dni }, { replace: true })
   }
 
   const c = cust.data
+  const foreign = !!result && !result.checks.dni_match && !!result.checks.boleta_dni
+  const shown = viewing ? saved.data?.plan && { n: saved.data.plan.months, refi: saved.data.plan.refinance } : plan
+  const contractUrl = `/creditos/contrato?${new URLSearchParams({ dni, ...(shown ? { cuotas: String(shown.n) } : {}), ...(shown?.refi ? { refinanciar: '1' } : {}) })}`
+  const toContract = !!c?.customer && !!result && Number(result.capacity) > 0 && !foreign && canGo('/creditos/contrato')
   return (
     <>
       <PageHeader title="Evaluación crediticia"
         subtitle="Busca al socio por DNI, lee su boleta MINEDU con el QR y mira cuánta cuota puede pagar." />
-      {save.showing && boleta && preview.data && (
+      {save.showing && boleta && result && (
         <RegisterProgress done={save.done} what="evaluación" customer={c?.customer?.name ?? `${boleta.apellidos} ${boleta.nombres}`}
-          details={[`Boleta ${boleta.periodo}`, STATUS_SHORT[preview.data.status], `disponible ${money(preview.data.available)}`]}
+          details={[`Boleta ${boleta.periodo}`, STATUS_SHORT[result.status], `disponible ${money(result.available)}`]}
           saving="Guardando en el historial del socio" opening="Volviendo a la evaluación…" />
       )}
 
@@ -111,7 +155,7 @@ export default function CreditEvaluation() {
             onChange={(e) => setDniInput(e.target.value.replace(/\D/g, ''))} className="tabular-nums" />
         </Field>
         <Button type="submit" disabled={dniInput.length !== 8}><Search size={15} /> Buscar</Button>
-        {(dni || boleta) && <Button type="button" variant="secondary" onClick={() => { reset(); setDniInput(''); setSp({}, { replace: true }) }}>Nueva evaluación</Button>}
+        {(dni || boleta) && <Button type="button" variant="secondary" onClick={() => { reset(); goDni('') }}>Nueva evaluación</Button>}
       </form>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -122,38 +166,99 @@ export default function CreditEvaluation() {
               : cust.error ? <ErrorBox error={cust.error} />
               : c && <CustomerPanel c={c} onOpen={openSaved} savedId={savedId} />}
           </Section>
-          <div data-tour="eval-boleta"><BoletaReader onRead={onBoleta} hasBoleta={!!boleta} /></div>
+          <div data-tour="eval-boleta"><BoletaReader onRead={onBoleta} hasBoleta={!!boleta} dni={dni} name={c?.customer?.name ?? ''} /></div>
         </div>
 
-        <div data-tour="eval-resultado" className="space-y-4">
-          {!boleta ? (
-            <Section title="Resultado">
-              <p className="text-sm text-slate-500">Lee la boleta del socio para calcular su liquidez.</p>
-            </Section>
+        <div data-tour="eval-resultado" ref={resultRef} className="scroll-mt-4 space-y-4">
+          {viewing && saved.error ? <ErrorBox error={saved.error} /> : !boleta ? (
+            dni || viewing ? (
+              <Section title="Resultado">
+                <p className="text-sm text-slate-500">{viewing ? 'Abriendo la evaluación…' : 'Lee la boleta del socio para calcular su liquidez.'}</p>
+              </Section>
+            ) : <Recent onOpen={openSaved} />
           ) : (
             <>
-              <ErrorBox error={preview.error} />
-              {preview.data && <ResultPanel r={preview.data} priority={priority} subtract={subtract}
-                onPriority={setPriority} onSubtract={setSubtract} hasCredits={(c?.credits.length ?? 0) > 0} />}
-              {preview.data && c && <Simulator r={preview.data} c={c} onSummary={setSim} />}
-              <BoletaPanel b={boleta} pdf={pdf} />
-              <Section title={savedId ? 'Evaluación guardada' : 'Guardar evaluación'}>
-                <ErrorBox error={save.error} />
-                <Field label="Nota">
-                  <Input value={note} maxLength={500} disabled={!!savedId} onChange={(e) => setNote(e.target.value)} placeholder="Ej.: pide ampliación de S/ 300 (opcional)" />
-                </Field>
-                <div className="mt-3 flex justify-end">
-                  {savedId
-                    ? <span className="text-sm text-emerald-700 dark:text-emerald-300">Guardada en el historial del socio (n.º {savedId}).</span>
-                    : <Button disabled={!preview.data || !/^\d{8}$/.test(dni)} onClick={save.run}><Save size={15} /> Guardar evaluación</Button>}
+              {viewing && saved.data && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                  <span className="min-w-0"><b>Guardada el {fmtDateTime(saved.data.add_time)}</b>{saved.data.add_by && ` por ${saved.data.add_by}`}.
+                    <span className="block text-xs text-slate-500">Se ve como ese día, aunque sus créditos hayan cambiado.</span></span>
+                  <Button type="button" variant="secondary" onClick={again}><RefreshCw size={15} /> Recalcular con datos de hoy</Button>
                 </div>
-              </Section>
+              )}
+              <ErrorBox error={preview.error} />
+              {!result && !preview.error && isDni(dni) && <Section title="Resultado"><div className="h-28 animate-pulse rounded-lg bg-slate-100" /></Section>}
+              {!isDni(dni) && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">La boleta no trae un DNI legible: escribe arriba el del socio para ver el resultado.</p>}
+              {result && <ResultPanel r={result} priority={priority} subtract={subtract} manual={isManual(boleta)} locked={viewing}
+                onPriority={setPriority} onSubtract={setSubtract} hasCredits={viewing ? Number(result.system_quota) > 0 : (c?.credits.length ?? 0) > 0}
+                onUseBoletaDni={foreign && !viewing ? () => goDni(result.checks.boleta_dni) : undefined} />}
+              {!viewing && result && c && !foreign && <Simulator key={dni} r={result} c={c} onPlan={setPlan} />}
+              {result && !foreign && (
+                <Section title={viewing ? 'Evaluación guardada' : 'Guardar evaluación'}>
+                  <ErrorBox error={save.error} />
+                  {viewing
+                    ? <>
+                        {saved.data?.plan && <p className="mb-1 text-sm">Crédito propuesto: <b>{money(saved.data.plan.total)}</b> en {saved.data.plan.months} cuotas de <b>{money(saved.data.plan.quota)}</b> · {saved.data.plan.fits ? 'aprobado' : 'no aprobado'}</p>}
+                        <p className="text-sm text-slate-600">{saved.data?.note || 'Sin nota.'}</p>
+                      </>
+                    : <Field label="Nota (opcional)">
+                        <Input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Ej.: pide ampliación de S/ 300" />
+                      </Field>}
+                  {!viewing && <p className="mt-2 text-xs text-slate-500">{plan ? <>Se guarda con el crédito propuesto, que sale en la hoja del socio: {plan.text}.</> : 'Sin crédito propuesto: escribe el monto en la simulación para que salga en la hoja del socio.'}</p>}
+                  <div className="mt-3 flex flex-wrap justify-end gap-2 max-sm:[&>*]:w-full max-sm:[&_button]:w-full">
+                    {viewing && <Link to={`/creditos/evaluacion/${savedId}/hoja?hoja=interna`}><Button type="button" variant="secondary"><Printer size={15} /> Hoja interna</Button></Link>}
+                    {viewing && <Link to={`/creditos/evaluacion/${savedId}/hoja`}><Button type="button" variant="secondary"><Printer size={15} /> Hoja para el socio</Button></Link>}
+                    {toContract && <Link to={contractUrl}><Button type="button" variant={viewing ? 'primary' : 'secondary'}><FileSignature size={15} /> Registrar contrato</Button></Link>}
+                    {!viewing && <Button onClick={save.run}><Save size={15} /> Guardar evaluación</Button>}
+                  </div>
+                </Section>
+              )}
+              <BoletaPanel b={boleta} pdf={viewing ? null : pdf} />
             </>
           )}
         </div>
       </div>
     </>
   )
+}
+
+/** Últimas evaluaciones guardadas; quien no ve todas las tiendas, solo las suyas. */
+function Recent({ onOpen }: { onOpen: (id: number, dni: string) => void }) {
+  const [text, setText] = useState('')
+  const q = useDebounced(text.trim())
+  const rows = useQuery({
+    queryKey: ['credit-evaluations', q],
+    queryFn: () => api<{ data: ListRow[] }>('/credit-evaluations', { query: { q: q || undefined, limit: 20 } }).then((r) => r.data),
+    placeholderData: (prev) => prev,
+  })
+  return (
+    <Section title="Últimas evaluaciones">
+      <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Buscar por nombre o DNI" aria-label="Buscar evaluaciones" className="mb-2" />
+      <ErrorBox error={rows.error} />
+      {rows.isPending && <div className="h-24 animate-pulse rounded-lg bg-slate-100" />}
+      {rows.data?.length === 0 && <p className="py-3 text-sm text-slate-500">{q ? 'Ninguna coincide con la búsqueda.' : 'Aún no hay evaluaciones guardadas. Escribe el DNI de un socio para hacer la primera.'}</p>}
+      <ul className="divide-y divide-slate-100 text-sm">
+        {rows.data?.map((h) => (
+          <li key={h.id}>
+            <button type="button" onClick={() => onOpen(h.id, h.dni)} className="flex w-full items-center gap-3 rounded-lg px-1 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-500/10">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{h.customer_name || `DNI ${h.dni}`}</span>
+                <span className="block truncate text-xs text-slate-500">DNI {h.dni} · {fmtDateTime(h.add_time)} · {h.add_by}</span>
+              </span>
+              <span className="shrink-0 text-right">
+                <StatusChip status={h.status} />
+                <span className="mt-0.5 block text-xs text-slate-500 tabular-nums">disp. {money(h.available)}</span>
+              </span>
+              <ChevronRight size={16} className="shrink-0 text-slate-400" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  )
+}
+
+function StatusChip({ status }: { status: Status }) {
+  return <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-medium ${STATUS[status].cls}`}>{STATUS_SHORT[status]}</span>
 }
 
 function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
@@ -165,7 +270,7 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
   )
 }
 
-function CustomerPanel({ c, onOpen, savedId }: { c: CustomerEval; onOpen: (id: number) => void; savedId: number | null }) {
+function CustomerPanel({ c, onOpen, savedId }: { c: CustomerEval; onOpen: (id: number) => void; savedId: number }) {
   return (
     <div className="space-y-3 text-sm">
       {c.customer ? (
@@ -212,7 +317,7 @@ function CustomerPanel({ c, onOpen, savedId }: { c: CustomerEval; onOpen: (id: n
               <li key={h.id}>
                 <button type="button" onClick={() => onOpen(h.id)}
                   className={`flex w-full items-center justify-between gap-2 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-slate-500/10 ${savedId === h.id ? 'font-semibold' : ''}`}>
-                  <span><span className="capitalize">{h.period.toLowerCase() || 'boleta'}</span> · {STATUS_SHORT[h.status]}
+                  <span><span className="capitalize">{h.period.toLowerCase() || 'boleta'}</span> <StatusChip status={h.status} />
                     <span className="block text-slate-500">{fmtDateTime(h.add_time)} · {h.add_by}</span></span>
                   <span className="text-right tabular-nums">{money(h.available)}<span className="block text-slate-500">disponible</span></span>
                 </button>
@@ -227,7 +332,8 @@ function CustomerPanel({ c, onOpen, savedId }: { c: CustomerEval; onOpen: (id: n
 
 // ---------------------------------------------------------------- lectura de la boleta
 
-function BoletaReader({ onRead, hasBoleta }: { onRead: (b: Boleta, pdf: string | null) => void; hasBoleta: boolean }) {
+function BoletaReader({ onRead, hasBoleta, dni, name }: { onRead: (b: Boleta, pdf: string | null) => void; hasBoleta: boolean; dni: string; name: string }) {
+  const [manual, setManual] = useState(false)
   const [scan, setScan] = useState(false)
   const [session, setSession] = useState<{ id: string; captcha: string } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -301,11 +407,87 @@ function BoletaReader({ onRead, hasBoleta }: { onRead: (b: Boleta, pdf: string |
       <div className="mt-3 flex flex-wrap gap-2">
         <Button type="button" variant="secondary" disabled={working} onClick={() => fileRef.current?.click()}><FileUp size={15} /> Subir imagen o PDF</Button>
         {canScan && <Button type="button" disabled={working} onClick={() => setScan(true)}><Camera size={15} /> Abrir cámara</Button>}
+        <Button type="button" variant="ghost" disabled={working} onClick={() => setManual(true)}><PencilLine size={15} /> Escribir a mano</Button>
       </div>
+      {start.error && <p className="mt-2 text-xs text-slate-500">Si el servidor del MINEDU no responde, puedes copiar los montos con «Escribir a mano».</p>}
+      {manual && <ManualBoleta dni={dni} name={name} onClose={() => setManual(false)} onDone={(b) => { setManual(false); onRead(b, null) }} />}
       {scan && <QrScanner onClose={() => setScan(false)} onCode={(v) => { setScan(false); go(v) }} />}
       {session && <CaptchaDialog session={session} onClose={() => setSession(null)}
         onRead={(b, p) => { setSession(null); onRead(b, p); toast.success('Boleta leída', `${b.periodo} · ${b.apellidos} ${b.nombres}`) }} />}
     </Section>
+  )
+}
+
+const MONTHS = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SETIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE']
+const COMMON = ['AFP', 'ONP D.L. 19990', 'DERRAMA MAGISTERIAL', 'RENTA DE QUINTA', 'JUDICIAL', 'BANCO', 'CAJA', 'FINANCIERA']
+type ManualRow = { key: number; concepto: string; monto: string }
+
+/** Boleta escrita a mano, para cuando el lector del MINEDU no responde. El orden de los descuentos importa para el cálculo. */
+function ManualBoleta({ dni, name, onClose, onDone }: { dni: string; name: string; onClose: () => void; onDone: (b: Boleta) => void }) {
+  const [periods] = useState(() => Array.from({ length: 6 }, (_, k) => {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k)
+    return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`
+  }))
+  const nextKey = useRef(10)
+  const row = (concepto = ''): ManualRow => ({ key: nextKey.current++, concepto, monto: '' })
+  const [id, setId] = useState(dni)
+  const [period, setPeriod] = useState(periods[1])
+  const [inc, setInc] = useState<ManualRow[]>([{ key: 1, concepto: 'REMUNERACIÓN', monto: '' }])
+  const [dis, setDis] = useState<ManualRow[]>([{ key: 2, concepto: '', monto: '' }])
+  const clean = (rows: ManualRow[]) => rows.filter((x) => Number(x.monto) > 0).map((x) => ({ concepto: x.concepto.trim() || 'SIN NOMBRE', monto: Number(x.monto).toFixed(2) }))
+  const sum = (rows: ManualRow[]) => rows.reduce((s, x) => s + (Number(x.monto) || 0), 0)
+  const unnamed = [...inc, ...dis].some((x) => Number(x.monto) > 0 && !x.concepto.trim())
+  const ready = isDni(id) && sum(inc) > 0 && !unnamed && sum(dis) <= sum(inc)
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!ready) return
+    onDone({
+      origen: 'manual', periodo: period, dni: id, apellidos: '', nombres: id === dni ? name : '', ugel: '', region: '', cargo: '', centro_trabajo: '',
+      tipo_servidor: '', regimen_ley: '', situacion: '', entidad_bancaria: '', ingresos: clean(inc), descuentos: clean(dis),
+      total_ingresos: sum(inc).toFixed(2), total_descuentos: sum(dis).toFixed(2), neto_pagar: (sum(inc) - sum(dis)).toFixed(2),
+    })
+  }
+  const block = (title: string, what: string, rows: ManualRow[], set: (f: (r: ManualRow[]) => ManualRow[]) => void, extra?: ReactNode) => (
+    <fieldset className="min-w-0">
+      <legend className="mb-1 text-xs font-semibold text-slate-500 uppercase">{title}</legend>
+      <div className="space-y-1.5">
+        {rows.map((x, i) => (
+          <div key={x.key} className="flex items-center gap-1.5">
+            <Input value={x.concepto} maxLength={80} list={what === 'descuento' ? 'boleta-conceptos' : undefined} placeholder="Concepto" aria-label={`Concepto del ${what} ${i + 1}`}
+              onChange={(e) => set((rs) => rs.map((o) => (o.key === x.key ? { ...o, concepto: e.target.value.toUpperCase() } : o)))} />
+            <Input type="number" inputMode="decimal" min="0" step="0.01" value={x.monto} placeholder="0.00" aria-label={`Monto del ${what} ${i + 1}`} className="!w-28 shrink-0 text-right tabular-nums"
+              onChange={(e) => set((rs) => rs.map((o) => (o.key === x.key ? { ...o, monto: e.target.value } : o)))} />
+            <button type="button" title="Quitar" aria-label={`Quitar ${what} ${i + 1}`} disabled={rows.length === 1} onClick={() => set((rs) => rs.filter((o) => o.key !== x.key))}
+              className="shrink-0 rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600 disabled:opacity-30"><Trash2 size={15} /></button>
+          </div>
+        ))}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+        <Button type="button" variant="ghost" className="!h-8 !px-2 !text-xs" onClick={() => set((rs) => [...rs, row()])}><Plus size={14} /> Agregar</Button>
+        {extra}
+        <span className="ml-auto text-sm font-semibold tabular-nums">{money(sum(rows))}</span>
+      </div>
+    </fieldset>
+  )
+  return (
+    <Modal open wide title="Escribir la boleta a mano" onClose={onClose}
+      footer={<><span className="mr-auto self-center text-sm">Neto: <b className="tabular-nums">{money(sum(inc) - sum(dis))}</b></span>
+        <Button variant="secondary" onClick={onClose}>Cancelar</Button><Button type="submit" form="manual-boleta" disabled={!ready}>Calcular</Button></>}>
+      <form id="manual-boleta" onSubmit={submit} className="space-y-4">
+        <div className="grid grid-cols-[2fr_3fr] gap-3">
+          <Field label="DNI de la boleta"><Input inputMode="numeric" maxLength={8} value={id} autoFocus={!dni} onChange={(e) => setId(e.target.value.replace(/\D/g, ''))} /></Field>
+          <Field label="Mes de la boleta"><Select value={period} onChange={(e) => setPeriod(e.target.value)}>{periods.map((p) => <option key={p}>{p}</option>)}</Select></Field>
+        </div>
+        {block('Ingresos', 'ingreso', inc, setInc)}
+        {block('Descuentos', 'descuento', dis, setDis, !dis.some((x) => /MULTIPLES\s?CB|COOPMULT/.test(x.concepto))
+          && <Button type="button" variant="ghost" className="!h-8 !px-2 !text-xs" onClick={() => setDis((rs) => [...rs.filter((x) => x.concepto || x.monto), row('MULTIPLESCB')])}><Plus size={14} /> Descuento de la cooperativa</Button>)}
+        <datalist id="boleta-conceptos">{COMMON.map((x) => <option key={x} value={x} />)}</datalist>
+        <p className="text-xs text-slate-500">Copia los conceptos como salen en la boleta y los descuentos <b>en el mismo orden</b>: los que van antes del de la cooperativa tienen prioridad.</p>
+        {unnamed && <p className="text-xs text-amber-700 dark:text-amber-300">Falta el concepto en alguna fila con monto.</p>}
+        {sum(inc) > 0 && sum(dis) > sum(inc) && <p className="text-xs text-rose-700 dark:text-rose-300">Los descuentos superan a los ingresos: revisa los montos.</p>}
+      </form>
+    </Modal>
   )
 }
 
@@ -412,17 +594,37 @@ function Row({ label, value, strong, minus, hint }: { label: ReactNode; value: s
 }
 const names = (ls: Line[]) => ls.length ? ls.map((l) => `${l.concepto} ${money(l.monto)}`).join(' · ') : undefined
 
-function ResultPanel({ r, priority, subtract, onPriority, onSubtract, hasCredits }: {
+function ResultPanel({ r, priority, subtract, onPriority, onSubtract, hasCredits, manual, locked, onUseBoletaDni }: {
   r: Result; priority: boolean; subtract: boolean; onPriority: (v: boolean) => void; onSubtract: (v: boolean) => void; hasCredits: boolean
+  manual: boolean; locked: boolean; onUseBoletaDni?: () => void
 }) {
+  const foreign = !r.checks.dni_match && !!r.checks.boleta_dni
   const st = STATUS[r.status]
   const diff = Number(r.checks.quota_diff)
   const warnings = [
-    !r.checks.dni_match && `El DNI de la boleta (${r.checks.boleta_dni || '—'}) no es el del socio buscado.`,
-    r.checks.old && `La boleta tiene ${r.checks.age_months} meses de antigüedad: pide una más reciente.`,
+    !r.checks.dni_match && !foreign && 'La boleta no trae un DNI legible: comprueba que sea del socio.',
+    manual && 'Montos escritos a mano: compáralos con la boleta original.',
+    r.checks.old && `La boleta ${locked ? 'tenía' : 'tiene'} ${r.checks.age_months} meses de antigüedad${locked ? '' : ': pide una más reciente'}.`,
     r.checks.situacion && !/ACTIV/i.test(r.checks.situacion) && `Situación en la boleta: ${r.checks.situacion}.`,
     hasCredits && Math.abs(diff) >= 1 && `El descuento CB de la boleta (${money(r.cb_discount)}) ${diff > 0 ? 'supera' : 'es menor que'} la cuota registrada aquí (${money(r.system_quota)}) por ${money(Math.abs(diff))}.`,
   ].filter(Boolean) as string[]
+  if (foreign) {
+    return (
+      <Section title="Resultado">
+        <div className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${STATUS.SIN_LIQUIDEZ.cls}`}>
+          <XCircle size={22} className="shrink-0" />
+          <div className="min-w-0 text-sm">
+            <div className="text-base font-bold">La boleta es de otra persona</div>
+            Su DNI es <b>{r.checks.boleta_dni}</b>, no el del socio buscado. No sirve para evaluarlo ni se puede guardar.
+            {onUseBoletaDni && <div className="mt-2"><Button type="button" variant="secondary" onClick={onUseBoletaDni}>Evaluar al DNI {r.checks.boleta_dni}</Button></div>}
+          </div>
+        </div>
+      </Section>
+    )
+  }
+  const cap = Math.max(0, Number(r.capacity))
+  const used = cap > 0 ? Math.min(100, (Number(r.committed) / cap) * 100) : 100
+  const free = Number(r.available)
   return (
     <Section title="Resultado">
       <div className={`mb-3 flex items-start gap-3 rounded-xl border px-4 py-3 ${st.cls}`}>
@@ -431,9 +633,23 @@ function ResultPanel({ r, priority, subtract, onPriority, onSubtract, hasCredits
           <div className="font-bold">{st.label}</div>
           <div className="text-sm">
             {r.status === 'APROBADO' && <>Puede pagar hasta <b>{money(r.available)}</b> más de cuota mensual{Number(r.committed) > 0 ? ' (ampliación)' : ''}.</>}
-            {r.status === 'REDUCIR' && <>Su cuota con la cooperativa ({money(r.committed)}) supera lo que soporta: la cuota total no debe pasar de <b>{money(r.capacity)}</b>.</>}
+            {r.status === 'REDUCIR' && free === 0 && <>Ya paga justo lo máximo que soporta (<b>{money(r.capacity)}</b>): no puede tomar más cuota.</>}
+            {r.status === 'REDUCIR' && free < 0 && <>Su cuota con la cooperativa ({money(r.committed)}) supera lo que soporta: la cuota total no debe pasar de <b>{money(r.capacity)}</b>.</>}
             {r.status === 'SIN_LIQUIDEZ' && <>Sus descuentos ya ocupan todo el margen: no soporta cuota con la cooperativa.</>}
           </div>
+        </div>
+      </div>
+      <div className="mb-3 rounded-xl border border-slate-200 p-3">
+        <dl className="grid grid-cols-3 gap-2 text-center">
+          {([['Cuota máxima', r.capacity], ['Ya paga', r.committed], [free < 0 ? 'Se pasa por' : 'Disponible', Math.abs(free)]] as const).map(([k, v], i) => (
+            <div key={k} className="min-w-0">
+              <dt className="text-[11px] text-slate-500">{k}</dt>
+              <dd className={`text-sm font-bold whitespace-nowrap tabular-nums sm:text-lg ${i < 2 ? '' : free > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>{money(v)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-emerald-200 dark:bg-emerald-500/30" role="img" aria-label={`Usa el ${Math.round(used)} % de su cuota máxima`}>
+          <div className={`h-full ${free < 0 ? 'bg-rose-500' : 'bg-slate-500'}`} style={{ width: `${used}%` }} />
         </div>
       </div>
       {warnings.length > 0 && (
@@ -442,7 +658,11 @@ function ResultPanel({ r, priority, subtract, onPriority, onSubtract, hasCredits
         </ul>
       )}
 
-      <div className="text-sm">
+      <details className="group text-sm">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1 font-medium text-brand-700 select-none dark:text-brand-300 [&::-webkit-details-marker]:hidden">
+          <ChevronRight size={16} className="transition-transform group-open:rotate-90" /> Cómo se calculó
+        </summary>
+        <div className="mt-1">
         <Row label="Total de ingresos" value={r.total_income} />
         {priority && <Row label="Ingresos no permanentes" value={r.excluded_income} minus hint={names(r.lines.excluded)} />}
         <Row label="Ingresos válidos" value={r.valid_income} strong />
@@ -464,59 +684,73 @@ function ResultPanel({ r, priority, subtract, onPriority, onSubtract, hasCredits
           ? <Row label="Cuota con la cooperativa (registrada aquí)" value={r.committed} minus hint={`Mayor que el descuento CB de la boleta (${money(r.cb_discount)}): incluye contratos que aún no figuran en ella`} />
           : <Row label="Descuento CB actual en la boleta" value={r.cb_discount} minus hint={names(r.lines.cb)} />}
         <Row label="Disponible para nueva cuota" value={r.available} strong />
-      </div>
-
-      <div className="mt-3 space-y-1.5 border-t border-slate-200 pt-3 text-sm">
+        </div>
+      <fieldset disabled={locked} className="mt-3 space-y-1.5 border-t border-slate-200 pt-3 disabled:opacity-60">
         <label className="flex items-center gap-2"><input type="checkbox" className="accent-brand-600" checked={priority} onChange={(e) => onPriority(e.target.checked)} />
           Modo prioridad (descuenta lo no permanente y respeta el orden de los descuentos)</label>
         {priority && <label className="flex items-center gap-2"><input type="checkbox" className="accent-brand-600" checked={subtract} onChange={(e) => onSubtract(e.target.checked)} />
           Restar también los descuentos que figuran después del de la cooperativa</label>}
-      </div>
+      </fieldset>
+      </details>
     </Section>
   )
 }
 
 // ---------------------------------------------------------------- simulación de un nuevo crédito
 
-const PLAZOS = [6, 8, 10, 12, 13, 14, 15, 16, 18, 20, 24]
+export interface Plan { amount: number; n: number; refi: boolean; text: string }
+
+const MAX_CUOTAS = 120 // el mismo tope que al registrar el contrato
+// Plazo corto: hasta 6 cuotas, los productos cuestan 25% menos. El saldo que se refinancia no se rebaja.
+const SHORT_TERM = 6
+const SHORT_TERM_OFF = 0.25
+const priceRate = (k: number) => (k <= SHORT_TERM ? 1 - SHORT_TERM_OFF : 1)
+const OFF_LABEL = `${SHORT_TERM_OFF * 100}%`
 const ceilCent = (v: number) => Math.ceil(v * 100 - 1e-6) / 100
 
 /**
  * Contrato nuevo, como se registran aquí: el monto se reparte en cuotas iguales, sin interés.
  * Con refinanciación, el saldo de sus créditos vigentes pasa al contrato nuevo y sus cuotas actuales se reemplazan:
  * el límite es la cuota máxima para la cooperativa. Sin refinanciar, el límite es lo disponible.
+ * El monto de productos se escribe a precio normal; hasta SHORT_TERM cuotas se le resta la rebaja.
  */
-function Simulator({ r, c, onSummary }: { r: Result; c: CustomerEval; onSummary: (s: string | null) => void }) {
+function Simulator({ r, c, onPlan }: { r: Result; c: CustomerEval; onPlan: (p: Plan | null) => void }) {
   const debt = Number(c.total_debt)
   const [refi, setRefi] = useState(debt > 0)
-  const [n, setN] = useState(12)
+  const [months, setMonths] = useState('12')
+  const n = Number(months)
+  const okN = n >= 1 && n <= MAX_CUOTAS
   const [amount, setAmount] = useState('')
   const budget = Math.max(0, Number(refi ? r.capacity : r.available))
   const carried = refi ? debt : 0
-  const maxNew = (k: number) => Math.max(0, Math.floor((budget * k - carried) * 100) / 100)
+  const maxNew = (k: number) => Math.max(0, Math.floor(((budget * k - carried) / priceRate(k)) * 100 + 1e-6) / 100) // a precio normal
   const amt = Number(amount) || 0
-  const total = amt + carried
+  const netOf = (k: number) => Math.round(amt * priceRate(k) * 100) / 100
+  const net = netOf(n)
+  const off = okN ? Math.round((amt - net) * 100) / 100 : 0
+  const total = okN ? net + carried : 0 // sin un número de cuotas válido no hay simulación
   const quota = total > 0 ? ceilCent(total / n) : 0
+  const fitsIn = (k: number) => ceilCent((netOf(k) + carried) / k) <= budget + 0.004
   const fits = quota <= budget + 0.004
-  const minN = budget > 0 && total > 0 ? Math.ceil(total / budget - 1e-9) : null
+  // Con la rebaja, 6 cuotas pueden caber aunque 7 no: se buscan por separado el siguiente plazo y el plazo corto.
+  const minN = total > 0 && !fits ? Array.from({ length: Math.max(0, 60 - n) }, (_, i) => n + 1 + i).find(fitsIn) : undefined
+  const shortFits = total > 0 && !fits && amt > 0 && n > SHORT_TERM && fitsIn(SHORT_TERM)
 
   useEffect(() => {
-    onSummary(total > 0
-      ? `Simulación: ${amt ? money(amt) : 'sin productos'}${carried ? ` + saldo refinanciado ${money(carried)}` : ''} en ${n} cuotas de ${money(quota)}${fits ? '' : ' (excede)'}`
+    onPlan(total > 0
+      ? { amount: Math.round(amt * 100) / 100, n, refi: carried > 0, text: `${amt ? money(net) : 'sin productos'}${off ? ` (${money(amt)} menos ${OFF_LABEL})` : ''}${carried ? ` + saldo refinanciado ${money(carried)}` : ''} en ${n} cuotas de ${money(quota)}${fits ? '' : ' (excede)'}` }
       : null)
-  }, [amt, carried, n, quota, fits, total, onSummary])
+  }, [amt, net, off, carried, n, quota, fits, total, onPlan])
 
   return (
     <Section title="Simulación de nuevo crédito">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Field label="Monto de productos (S/)">
-          <Input type="number" inputMode="decimal" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`Hasta ${money(maxNew(n))}`} className="tabular-nums" />
+        <Field label="Productos (S/)">
+          <Input type="number" inputMode="decimal" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={okN ? `Hasta ${money(maxNew(n))}` : ''} className="tabular-nums" />
         </Field>
-        <Field label="Cuotas">
-          <select value={n} onChange={(e) => setN(Number(e.target.value))}
-            className="h-9 w-full rounded-lg border border-slate-300 bg-surface px-2 text-sm">
-            {PLAZOS.map((k) => <option key={k} value={k}>{k} meses</option>)}
-          </select>
+        <Field label="Cuotas" error={months && !okN ? `De 1 a ${MAX_CUOTAS}` : undefined}>
+          <Input inputMode="numeric" maxLength={3} value={months} placeholder="12" className="tabular-nums"
+            onChange={(e) => setMonths(e.target.value.replace(/\D/g, ''))} onFocus={(e) => e.target.select()} onBlur={() => { if (!n) setMonths('12') }} />
         </Field>
         <div className="flex items-end pb-1.5">
           {debt > 0 && (
@@ -530,32 +764,34 @@ function Simulator({ r, c, onSummary }: { r: Result; c: CustomerEval; onSummary:
         {refi
           ? <>El saldo pasa al contrato nuevo y sus cuotas actuales ({money(c.system_quota)}) se reemplazan: la cuota nueva puede llegar a {money(budget)}.</>
           : <>Sus cuotas actuales siguen; la cuota nueva puede llegar a {money(budget)} (lo disponible).</>}
+        {' '}Hasta {SHORT_TERM} cuotas, los productos tienen <b>{OFF_LABEL} menos</b>; escribe el precio normal.
       </p>
 
       {total > 0 && (
         <div className={`mt-3 rounded-xl border px-4 py-3 text-sm ${fits ? STATUS.APROBADO.cls : STATUS.SIN_LIQUIDEZ.cls}`}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <span>Contrato de <b>{money(total)}</b>{carried > 0 && <> ({money(amt)} + saldo {money(carried)})</>} en {n} cuotas</span>
+            <span>Contrato de <b>{money(total)}</b>{carried > 0 && <> ({money(net)} + saldo {money(carried)})</>} en {n} cuotas</span>
             <span className="text-lg font-bold tabular-nums">{money(quota)} / mes</span>
           </div>
+          {off > 0 && <div className="mt-1">Productos: {money(amt)} − {OFF_LABEL} ({money(off)}) = <b>{money(net)}</b>. Al registrar el contrato, usa el precio ya rebajado.</div>}
           <div className="mt-1">
             {fits
               ? <>Cabe en su liquidez: le quedan {money(budget - quota)} de margen.</>
-              : <>Excede su liquidez por {money(quota - budget)}.{minN && minN <= 60 ? <> Necesita al menos <b>{minN} cuotas</b>, o bajar el monto a {money(maxNew(n))}.</> : <> Baja el monto a {money(maxNew(n))}.</>}</>}
+              : <>Excede su liquidez por {money(quota - budget)}.{shortFits && <> Sí cabe en <b>{SHORT_TERM} cuotas</b>, con {OFF_LABEL} menos.</>}{minN ? <> {shortFits ? 'También puede ir a' : 'Necesita al menos'} <b>{minN} cuotas</b>{shortFits && ' o más'}, o bajar el monto a {money(maxNew(n))}.</> : <> Baja el monto a {money(maxNew(n))}.</>}</>}
           </div>
         </div>
       )}
 
       <table className="mt-3 w-full text-xs">
         <thead className="text-left text-[11px] text-slate-500 uppercase">
-          <tr><th className="py-1">Plazo</th><th className="py-1 text-right">Monto máximo de productos</th>{refi && debt > 0 && <th className="py-1 text-right">Total del contrato</th>}</tr>
+          <tr><th className="py-1">Plazo</th><th className="py-1 text-right">Máximo en productos</th>{refi && debt > 0 && <th className="py-1 text-right">Total del contrato</th>}</tr>
         </thead>
         <tbody>
-          {[10, 12, 15, 18, 24].map((k) => (
+          {[SHORT_TERM, 10, 12, 15, 18, 24].map((k) => (
             <tr key={k} className={`border-t border-slate-100 ${k === n ? 'font-semibold' : ''}`}>
-              <td className="py-1.5"><button type="button" className="hover:underline" onClick={() => setN(k)}>{k} cuotas de hasta {money(budget)}</button></td>
+              <td className="py-1.5"><button type="button" className="hover:underline" onClick={() => setMonths(String(k))}>{k} cuotas de hasta {money(budget)}</button>{k <= SHORT_TERM && <span className="ml-1.5 rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-brand-700">−{OFF_LABEL}</span>}</td>
               <td className="py-1.5 text-right tabular-nums">{money(maxNew(k))}</td>
-              {refi && debt > 0 && <td className="py-1.5 text-right tabular-nums">{money(maxNew(k) + carried)}</td>}
+              {refi && debt > 0 && <td className="py-1.5 text-right tabular-nums">{money(Math.round(maxNew(k) * priceRate(k) * 100) / 100 + carried)}</td>}
             </tr>
           ))}
         </tbody>
@@ -583,10 +819,10 @@ function BoletaPanel({ b, pdf }: { b: Boleta; pdf: string | null }) {
     </div>
   )
   return (
-    <Section title={`Boleta · ${b.periodo || 'sin periodo'}`}
+    <Section title={`Boleta · ${b.periodo || 'sin periodo'}${isManual(b) ? ' (escrita a mano)' : ''}`}
       action={pdf && <Button variant="secondary" className="!h-8 !px-2.5 !text-xs" onClick={openPdf}><FileText size={14} /> Ver PDF</Button>}>
       <div className="mb-3 text-sm">
-        <div className="font-semibold">{b.apellidos} {b.nombres} <span className="font-normal text-slate-500">· DNI {b.dni}</span></div>
+        <div className="font-semibold">{`${b.apellidos} ${b.nombres}`.trim()} <span className="font-normal text-slate-500">{(b.apellidos || b.nombres) && '· '}DNI {b.dni || '—'}</span></div>
         <div className="text-xs text-slate-500">{[b.ugel, b.centro_trabajo, b.cargo, b.tipo_servidor, b.regimen_ley, b.situacion].filter(Boolean).join(' · ')}</div>
       </div>
       <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2">

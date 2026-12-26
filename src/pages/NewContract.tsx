@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, RefreshCw, X } from 'lucide-react'
-import { useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useLeaveTab } from '../lib/tabs'
 import ProductPicker from '../components/ProductPicker'
 import RegisterProgress from '../components/RegisterProgress'
@@ -11,6 +11,7 @@ import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useAgreements, useEmployees, useLocations, usePaymentMethods, useStores } from '../lib/catalog'
 import { fmtDate, money, isoDate } from '../lib/format'
+import { toast } from '../lib/toast'
 import type { ApiList, ApiResponse, Credit, Customer, Refinanceable } from '../lib/types'
 import { useAfterStamp, withMinTime } from '../lib/registerProgress'
 import FormFooter from '../components/FormFooter'
@@ -133,6 +134,38 @@ export default function NewContract() {
     setMinusOne({})
     setAgreementId(c?.agreement_id ? String(c.agreement_id) : '')
   }
+
+  // Desde Evaluación crediticia: socio, plazo y refinanciación ya elegidos (?dni=…&cuotas=…&refinanciar=1)
+  const [sp, setSp] = useSearchParams()
+  const fromEval = sp.get('dni')
+  const refinAll = useRef(false)
+  const busy = !!customer || lines.length > 0
+  useEffect(() => {
+    if (!fromEval) return
+    const n = Number(sp.get('cuotas'))
+    const all = sp.get('refinanciar') === '1'
+    let alive = true
+    const done = () => setSp({}, { replace: true })
+    if (busy) { toast.info('Ya tienes un contrato a medio llenar', 'Termínalo o quita al socio y los productos antes de traer otra evaluación.'); done(); return }
+    api<ApiList<Customer>>('/customers', { query: { q: fromEval } }).then((r) => {
+      if (!alive) return
+      const c = r.data.find((x) => x.dni === fromEval)
+      if (c) {
+        pickCustomer(c)
+        refinAll.current = all
+        if (n >= 1 && n <= MAX_INSTALLMENTS) { setMode('count'); setCount(String(n)) }
+      } else toast.info('No se encontró al socio', 'Búscalo por nombre o DNI.')
+      done()
+    }).catch(() => { if (alive) { toast.info('No se pudo traer al socio', 'Búscalo por nombre o DNI.'); done() } })
+    return () => { alive = false }
+    // solo al llegar con un DNI nuevo
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromEval])
+  useEffect(() => {
+    if (!refinAll.current || !refinanceable.data) return
+    refinAll.current = false
+    setRefin(Object.fromEntries(refinanceable.data.map((r) => [r.id, r.debt])))
+  }, [refinanceable.data])
 
   function changeStore(v: string) {
     setStoreId(v)
