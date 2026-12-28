@@ -3,6 +3,7 @@ import { Eye, FileSpreadsheet, FileText, Filter, FilterX, Receipt, RefreshCw, Se
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { FilterEditor, HeaderFilter } from '../components/ColumnFilter'
+import { SaleEDocs, StatusBadge } from '../components/EDocs'
 import { SaleLines } from '../components/CreditDetail'
 import { ColumnsMenu, FilterChips, GridFooter, MobileSort, MoreMenu, SortIcon } from '../components/DataGrid'
 import { defaultPrefs, isPhone, loadPrefs, sortState } from '../lib/grid'
@@ -36,7 +37,7 @@ const COLUMNS: Col[] = [
     key: 'type', label: 'Tipo', sort: 'voucher_type', align: 'center', visible: true,
     cell: (s) => <span className={`inline-block rounded px-1.5 py-px text-[10.5px] font-semibold tracking-wide uppercase ${TYPE_STYLE[s.voucher_type] ?? ''}`}>{TYPE_LABEL[s.voucher_type] ?? s.voucher_type}</span>,
   },
-  { key: 'number', label: 'Comprobante', sort: 'number', visible: true, cell: (s) => <span className="font-mono text-xs">{s.number}</span> },
+  { key: 'number', label: 'Comprobante', sort: 'number', visible: true, cell: (s) => <span className="inline-flex items-center gap-1.5"><span className="font-mono text-xs">{s.number}</span>{s.edoc_status && s.edoc_status !== 'ACEPTADO' && <StatusBadge status={s.edoc_status} />}</span> },
   { key: 'idn', label: 'DNI/RUC', sort: 'cus_idn', visible: true, width: 'w-28', cell: (s) => <span className="tabular-nums">{s.cus_idn || '—'}</span> },
   {
     key: 'client', label: 'Cliente', sort: 'cus_name', visible: true,
@@ -281,6 +282,7 @@ function SaleDetail({ id, onClose }: { id: number; onClose: () => void }) {
               <dd><Link className="text-brand-700 underline" to={`/creditos?ver=${s.credit_id}`}>Ver crédito #{s.credit_id} (cronograma y pagos)</Link></dd></div>}
             {note && <div className="col-span-full"><dt className="text-xs text-slate-500">Nota</dt><dd className="whitespace-pre-line">{note}</dd></div>}
           </dl>
+          <SaleEDocs sale={s} />
           <SaleLines lines={s.lines} />
           <div className="ml-auto w-64 space-y-1">
             {s.voucher_type !== 'C' && Number(s.subtotal) > 0 && <>

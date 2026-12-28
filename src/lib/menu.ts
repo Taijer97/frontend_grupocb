@@ -84,8 +84,8 @@ export const MENU: MenuGroup[] = [
     label: 'Emisión electrónica',
     icon: FileText,
     items: [
-      { label: 'Boleta', path: '/emision/boleta', ui: [UI.boleta] },
-      { label: 'Factura', path: '/emision/factura', ui: [UI.factura] },
+      { label: 'Comprobantes', path: '/emision/comprobantes', ready: true, ui: [UI.comprobantes, UI.boleta, UI.factura] },
+      { label: 'Configuración de emisión', path: '/emision/configuracion', ready: true, ui: [UI.emisionConfig] },
     ],
   },
   {

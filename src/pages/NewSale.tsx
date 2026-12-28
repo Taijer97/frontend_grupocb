@@ -10,6 +10,7 @@ import { Button, ErrorBox, Field, Input, PageHeader, Select } from '../component
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useEmployees, useLocations, usePaymentMethods, useStores } from '../lib/catalog'
+import { useEmissionPoints } from '../lib/edocs'
 import { money, isoDate } from '../lib/format'
 import type { ApiResponse, Customer, Sale } from '../lib/types'
 import { useAfterStamp, withMinTime } from '../lib/registerProgress'
@@ -46,6 +47,13 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
   const [lines, setLines] = useState<SaleLine[]>([])
   const [nextKey, setNextKey] = useState(1)
 
+  // Con la empresa en producción, el comprobante es electrónico: el sistema pone la serie y el número, con fecha de hoy
+  const emission = useEmissionPoints(Number(storeId) || null)
+  const points = (emission.data ?? []).filter((p) => p.environment === 'PRODUCCION')
+  const [pointChoice, setPointChoice] = useState('') // '' = el primero; 'paper' = talonario
+  const point = pointChoice === 'paper' ? undefined : points.find((p) => String(p.id) === pointChoice) ?? points[0]
+  const pointSeries = point && (isInvoice ? point.invoice_series : point.ticket_series)
+
   const location = locations.data?.find((l) => l.store_id === Number(storeId))
   const totalCents = lines.reduce((s, l) => s + cents(l.price) * (l.quantity || 0), 0)
   const update = (key: number, patch: Partial<SaleLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
@@ -61,6 +69,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
 
   function changeStore(v: string) {
     setStoreId(v)
+    setPointChoice('')
     setLines((ls) => ls.map((l) => (l.product.tracking_type === 'UNIT' ? { ...l, unitIds: [], quantity: 0 } : l)))
   }
 
@@ -71,7 +80,8 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
     mutationFn: () => withMinTime(api<ApiResponse<Sale>>('/sales', {
       method: 'POST',
       body: {
-        voucher_type: type, store_id: Number(storeId), voucher_series: Number(series), voucher_num: Number(num), date,
+        voucher_type: type, store_id: Number(storeId),
+        ...(point ? { point_id: point.id, date: isoDate() } : { voucher_series: Number(series), voucher_num: Number(num), date }),
         customer_id: customer?.id ?? null, cus_name: name.trim(), cus_idn: idn.trim(), cus_address: address.trim() || null,
         paymentmethod_id: Number(methodId), salesman_id: salesmanId ? Number(salesmanId) : null, note: note || null,
         lines: lines.map(linePayload),
@@ -79,7 +89,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
     })),
     onError: () => top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), // el motivo sale arriba
     onSuccess: (r) => {
-      for (const k of ['sales', 'stock', 'units']) qc.invalidateQueries({ queryKey: [k] })
+      for (const k of ['sales', 'stock', 'units', 'edocs']) qc.invalidateQueries({ queryKey: [k] })
       afterStamp(() => leave(`/creditos/ventas?ver=${r.data.id}`))
     },
   })
@@ -89,6 +99,9 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
     !name.trim() && (isInvoice ? 'Escribe la razón social' : 'Escribe el nombre del cliente'),
     !idnOk && (isInvoice ? 'El RUC debe tener 11 dígitos' : 'El DNI debe tener 8 dígitos'),
     isInvoice && !address.trim() && 'La factura necesita la dirección del cliente',
+    point && !isInvoice && totalCents > 70000 && !idn.trim() && 'Una boleta de más de S/ 700 necesita el DNI del cliente',
+    !!storeId && emission.isPending && 'Revisando cómo emite esta tienda…',
+    emission.isError && 'No se pudo revisar cómo emite esta tienda: vuelve a elegirla',
     lines.length === 0 && 'Agrega al menos un producto',
     lines.some((l) => l.quantity <= 0 || cents(l.price) <= 0) && 'Revisa cantidades, precios y equipos elegidos',
   ].filter(Boolean) as string[]
@@ -108,6 +121,19 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
               {stores.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </Select>
           </Field>
+          {points.length > 0 && (
+            <Field label="Comprobante *" className="sm:col-span-2 lg:col-span-2">
+              <Select value={point ? point.id : 'paper'} onChange={(e) => setPointChoice(e.target.value)}>
+                {points.map((p) => <option key={p.id} value={p.id}>Electrónica · {isInvoice ? p.invoice_series : p.ticket_series} · {p.issuer_name}</option>)}
+                <option value="paper">Del talonario (a mano)</option>
+              </Select>
+            </Field>
+          )}
+          {point ? (
+            <div className="self-end rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800 sm:col-span-3 lg:col-span-2">
+              El número lo pone el sistema al registrar, con fecha de hoy. {point.igv_mode === 'GRAVADO' ? 'Incluye IGV 18 %.' : 'Exonerada de IGV.'}
+            </div>
+          ) : <>
           <Field label="Serie *">
             <Input inputMode="numeric" maxLength={3} required pattern="(?!0+$)[0-9]{1,3}" title="Serie de 3 dígitos, distinta de 000"
               value={series} onChange={(e) => setSeries(digits(e.target.value))} onBlur={() => setSeries((v) => pad(v, 3))} placeholder="000" />
@@ -117,6 +143,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
               value={num} onChange={(e) => setNum(digits(e.target.value))} onBlur={() => setNum((v) => pad(v, 6))} placeholder="000000" />
           </Field>
           <Field label="Fecha *"><Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          </>}
           <Field label="Forma de pago">
             <Select value={methodId} onChange={(e) => setMethodId(e.target.value)}>
               {methods.data?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -182,7 +209,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
             </tbody>
             <tfoot>
               <tr className="border-t border-slate-200 font-semibold">
-                <td colSpan={4} className="px-3 py-2 text-right">Total (precios con IGV)</td>
+                <td colSpan={4} className="px-3 py-2 text-right">{point?.igv_mode === 'EXONERADO' ? 'Total (exonerado de IGV)' : 'Total (precios con IGV)'}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(fromCents(totalCents))}</td>
                 <td />
               </tr>
@@ -195,7 +222,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
         dirty={lines.length > 0 || num !== '' || name.trim() !== ''}
         summary={<>Total <b className="ml-1 text-base tabular-nums">{money(fromCents(totalCents))}</b></>} />
       {(save.isPending || save.isSuccess) && (
-        <RegisterProgress done={save.isSuccess} what={label} code={`${pad(series, 3)}-${pad(num, 6)}`} customer={name.trim()}
+        <RegisterProgress done={save.isSuccess} what={label} code={point ? `${pointSeries}` : `${pad(series, 3)}-${pad(num, 6)}`} customer={name.trim()}
           details={[money(fromCents(totalCents)), `${lines.length} ${lines.length === 1 ? 'producto' : 'productos'}`]}
           saving="Guardando comprobante, productos y stock" opening="Abriendo la venta…" />
       )}

@@ -1,3 +1,5 @@
+import type { EDocStatus } from './edocs'
+
 export interface ApiResponse<T> {
   success: boolean
   data: T
@@ -337,9 +339,12 @@ export interface SaleSummary {
   paid_amount: string
   salesman: string | null
   add_time: string | null
+  edoc_id: number | null
+  edoc_status: EDocStatus | null
 }
 
 export interface Sale extends SaleSummary {
+  store_id: number
   cus_address: string | null
   note: string | null
   lines: SaleLine[]

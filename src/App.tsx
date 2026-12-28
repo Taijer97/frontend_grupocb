@@ -14,6 +14,9 @@ import AdminUsers from './pages/admin/AdminUsers'
 import { useAuth } from './lib/auth'
 import Buys from './pages/Buys'
 import Categories from './pages/Categories'
+import EDocConfig from './pages/EDocConfig'
+import EDocPrint from './pages/EDocPrint'
+import EDocs from './pages/EDocs'
 import ComingSoon from './pages/ComingSoon'
 import Dashboard from './pages/Dashboard'
 import Login from './pages/Login'
@@ -105,6 +108,7 @@ const PRINT_PATHS = [
   '/creditos/:id/reporte',
   '/creditos/:id/no-adeudo',
   '/creditos/evaluacion/:id/hoja',
+  '/emision/comprobantes/:id/imprimir',
   '/gastos/reporte',
   '/cobranzas/procesar-pagos/reporte',
   '/prestamos/:id/recibo',
@@ -116,6 +120,7 @@ const PRINT_ROUTES = (
     <Route path="/creditos/:id/reporte" element={<CreditReport />} />
     <Route path="/creditos/:id/no-adeudo" element={<CreditNoDebtLetter />} />
     <Route path="/creditos/evaluacion/:id/hoja" element={<CreditEvaluationSheet />} />
+    <Route path="/emision/comprobantes/:id/imprimir" element={<EDocPrint />} />
     <Route path="/gastos/reporte" element={<ExpenseReport />} />
     <Route path="/cobranzas/procesar-pagos/reporte" element={<ProcessPaymentsReport />} />
     <Route path="/prestamos/:id/recibo" element={<PLoanReceipt />} />
@@ -143,6 +148,8 @@ const PAGES = (
     <Route path="creditos/venta-factura" element={<NewSale key="I" type="I" />} />
     <Route path="creditos/ventas" element={<Sales />} />
     <Route path="analisis/ventas" element={<SalesAnalytics />} />
+    <Route path="emision/comprobantes" element={<EDocs />} />
+    <Route path="emision/configuracion" element={<EDocConfig />} />
     <Route path="cobranzas/procesar-pagos" element={<ProcessPayments />} />
     <Route path="cobranzas/reporte" element={<CollectionReport />} />
     <Route path="cobranzas/periodos" element={<DeductionBatches />} />
