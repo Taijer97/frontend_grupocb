@@ -61,7 +61,7 @@ export default function AdminUsers() {
       <ErrorBox error={list.error} />
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
         <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
             <tr>
               <th className="px-3 py-2">Nombre</th><th className="px-3 py-2">Usuario</th><th className="px-3 py-2">Rol</th>
               <th className="px-3 py-2">Tiendas</th><th className="px-3 py-2">Estado</th><th className="w-12" />
@@ -245,7 +245,7 @@ function AccessEditor({ user, editable }: { user: AdminUser; editable: boolean }
       <ErrorBox error={save.error} />
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="rtable w-full text-sm">
-          <thead className="bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <thead className="bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
             <tr><th className="px-3 py-2">Tienda</th><th className="px-3 py-2">Rol</th><th className="px-3 py-2">Predeterminada</th><th className="px-3 py-2">Activo</th><th className="w-10" /></tr>
           </thead>
           <tbody>

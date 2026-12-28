@@ -99,6 +99,13 @@ html {
   @apply bg-canvas;
 }
 
+/* En PC todo se ve al 90 %, como con el zoom del navegador. Por eso los tamaños van en rem y no en px.
+   El celular y la tableta quedan al 100 %, igual que las hojas para imprimir (data-paper). */
+@media screen and (min-width: 1024px) {
+  html:not([data-paper]) { font-size: 90%; }
+  html:not([data-paper]) .lucide { zoom: 0.9; }
+}
+
 body {
   @apply bg-canvas text-slate-800 antialiased;
   font-feature-settings: "cv11", "ss01";

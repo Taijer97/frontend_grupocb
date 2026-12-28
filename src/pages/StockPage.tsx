@@ -62,7 +62,7 @@ export default function StockPage() {
       <ErrorBox error={list.error} />
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
         <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
             <tr><th className="px-3 py-2">Ubicación</th><th className="px-3 py-2">Código</th><th className="px-3 py-2">Producto</th>
               <th className="px-3 py-2 text-right">Cantidad</th><th className="px-3 py-2 text-right">Último costo</th><th className="w-8" /></tr>
           </thead>
@@ -72,11 +72,11 @@ export default function StockPage() {
                 tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') open(s.product_id, s.location_id) }} title="Ver detalle del producto">
                 <td className="px-3 py-2 text-slate-600">{s.location_name}</td>
                 <td className="px-3 py-2 font-mono text-xs">{s.product_code}</td>
-                <td className="px-3 py-2">{s.product_name}{s.tracking_type === 'UNIT' && <span className="ml-1 text-[10px] uppercase text-amber-600">con serie</span>}
+                <td className="px-3 py-2">{s.product_name}{s.tracking_type === 'UNIT' && <span className="ml-1 text-[0.625rem] uppercase text-amber-600">con serie</span>}
                   {!!s.serials?.length && (
                     <div className="mt-1 flex flex-wrap gap-1">
-                      {s.serials.slice(0, 4).map((v) => <span key={v} className="rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[11px] text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30">{v}</span>)}
-                      {s.serials.length > 4 && <span className="text-[11px] text-slate-500">+{s.serials.length - 4} más</span>}
+                      {s.serials.slice(0, 4).map((v) => <span key={v} className="rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[0.6875rem] text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30">{v}</span>)}
+                      {s.serials.length > 4 && <span className="text-[0.6875rem] text-slate-500">+{s.serials.length - 4} más</span>}
                     </div>
                   )}
                 </td>
@@ -138,7 +138,7 @@ function ProductStockModal({ productId, locationId, onClose, onFlow }: { product
       <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-slate-500 uppercase">Stock actual</h3>
       <div className="mb-4 overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <thead className="bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
             <tr><th className="px-3 py-2">Ubicación</th><th className="px-3 py-2 text-right">Cantidad</th>
               <th className="px-3 py-2 text-right">Último costo</th><th className="px-3 py-2 text-right">Precio</th></tr>
           </thead>
@@ -177,7 +177,7 @@ function ProductStockModal({ productId, locationId, onClose, onFlow }: { product
 function Info({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-slate-500">{label}</dt>
+      <dt className="text-[0.6875rem] text-slate-500">{label}</dt>
       <dd className="truncate text-slate-800">{value}</dd>
     </div>
   )

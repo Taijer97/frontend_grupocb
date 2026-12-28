@@ -34,10 +34,10 @@ export default function Logo({ compact = false }: { compact?: boolean }) {
       </span>
       {!compact && (
         <span className="brand-name leading-none">
-          <span className="block text-[17px] font-extrabold tracking-tight italic">
+          <span className="block text-[1.0625rem] font-extrabold tracking-tight italic">
             <span className="text-[#0f2a5c] dark:text-white">GRUPO</span><span className="brand-cb text-[#1a56c4] dark:text-sky-400">CB</span>
           </span>
-          <span className="mt-0.5 block text-[8.5px] font-semibold tracking-[0.2em] text-slate-500">GRUPO EMPRESARIAL</span>
+          <span className="mt-0.5 block text-[0.53125rem] font-semibold tracking-[0.2em] text-slate-500">GRUPO EMPRESARIAL</span>
         </span>
       )}
     </span>

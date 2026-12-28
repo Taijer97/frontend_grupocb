@@ -107,7 +107,7 @@ export default function DevAudit() {
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
         <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
             <tr><th className="px-3 py-2">Fecha</th><th className="px-3 py-2">Usuario</th><th className="px-3 py-2">Tipo</th><th className="px-3 py-2">Qué hizo</th><th className="px-3 py-2">Apartado</th><th className="px-3 py-2">Desde</th></tr>
           </thead>
           <tbody className={list.isPlaceholderData ? 'opacity-60' : ''}>

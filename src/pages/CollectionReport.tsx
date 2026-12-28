@@ -56,7 +56,7 @@ export default function CollectionReport() {
         </div>
         <div className="overflow-x-auto">
           <table className="rtable w-full text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+            <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
               <tr>
                 <th className="px-3 py-2">Socio</th><th className="px-3 py-2">Convenio</th><th className="px-3 py-2">Contrato</th>
                 <th className="px-3 py-2">Cuota</th><th className="px-3 py-2">Vence</th><th className="px-3 py-2 text-right">Por cobrar</th>

@@ -67,7 +67,7 @@ export default function StockMonitor() {
       <ErrorBox error={data.error} />
       <div className="overflow-auto sm:max-h-[calc(100dvh-15rem)] rounded-xl border border-slate-200 bg-surface shadow-card">
         <table className="rtable w-full text-sm">
-          <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
             <tr>
               <th className="sticky left-0 z-10 w-36 min-w-36 bg-slate-50 px-3 py-2 text-left sm:w-auto sm:min-w-72">Producto</th>
               <th className="px-2 py-2 text-center" title="Unidades compradas"><ArrowUpRight size={13} className="mx-auto text-sky-600" />Compras</th>
@@ -157,7 +157,7 @@ export function ProductFlowModal({ productId, onClose }: { productId: number; on
           {showUnits ? <UnitsTable units={units.data} loading={units.isPending} error={units.error} /> : (
             <div className="overflow-auto rounded-lg border border-slate-200 sm:max-h-[60vh]">
               <table className="rtable w-full text-xs">
-                <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                <thead className="sticky top-0 z-10 bg-slate-50 text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
                   <tr>
                     <th className="px-2 py-2 text-left">N°</th><th className="px-2 py-2 text-left">Fecha</th><th className="px-2 py-2 text-left">Tipo</th>
                     {f.locations.map((l) => <th key={l.key} aria-label={l.name} className="px-1 py-2 font-medium"><LocHead loc={l} /></th>)}
@@ -180,7 +180,7 @@ export function ProductFlowModal({ productId, onClose }: { productId: number; on
                         ))}
                         <td className="rt-wide max-w-72 px-2 py-1">
                           <span className="line-clamp-1" title={m.reference ?? ''}>{m.reference || '—'}</span>
-                          {link && <Link to={link.to} className="text-[11px] text-brand-700 hover:underline">{link.label}</Link>}
+                          {link && <Link to={link.to} className="text-[0.6875rem] text-brand-700 hover:underline">{link.label}</Link>}
                         </td>
                       </tr>
                     )
@@ -196,7 +196,7 @@ export function ProductFlowModal({ productId, onClose }: { productId: number; on
                     <tr className="text-red-700">
                       <td colSpan={3} className="px-2 py-2">Existencia registrada</td>
                       {f.locations.map((l) => <td key={l.key} className="px-1 py-2 text-center tabular-nums">{f.stock[l.key] || ''}</td>)}
-                      <td className="px-2 py-2 text-[11px] font-normal">No coincide con los movimientos.</td>
+                      <td className="px-2 py-2 text-[0.6875rem] font-normal">No coincide con los movimientos.</td>
                     </tr>
                   )}
                 </tfoot>
@@ -217,7 +217,7 @@ export function UnitsTable({ units, loading, error }: { units?: StockUnit[]; loa
       <ErrorBox error={error} />
       <div className="max-h-[60vh] overflow-auto rounded-lg border border-slate-200">
         <table className="rtable w-full text-sm">
-          <thead className="sticky top-0 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <thead className="sticky top-0 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
             <tr><th className="px-3 py-2">Ubicación</th>{labels.map((l) => <th key={l} className="px-3 py-2">{l}</th>)}</tr>
           </thead>
           <tbody>

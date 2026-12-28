@@ -96,7 +96,7 @@ export default function ExpensePeriods() {
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-card">
         <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
             <tr>
               <th className="px-3 py-2">Mes</th><th className="px-3 py-2">Sede</th><th className="px-3 py-2 text-right">Total</th>
               <th className="px-3 py-2">Estado</th><th className="px-3 py-2">Detalle</th><th className="px-3 py-2 text-right" />
@@ -111,11 +111,11 @@ export default function ExpensePeriods() {
               const open = r.status === 'ABIERTA' || r.status === 'OBSERVADA'
               return (
                 <tr key={`${r.store_id}-${r.month}`} className="border-t border-slate-100 align-top">
-                  <td className="px-3 py-2 font-medium capitalize whitespace-nowrap">{monthName(r.year, r.month)}{isCurrent && <span className="ml-1.5 text-[11px] font-normal text-slate-500 normal-case">(en curso)</span>}</td>
+                  <td className="px-3 py-2 font-medium capitalize whitespace-nowrap">{monthName(r.year, r.month)}{isCurrent && <span className="ml-1.5 text-[0.6875rem] font-normal text-slate-500 normal-case">(en curso)</span>}</td>
                   <td className="px-3 py-2">{r.store_name}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
                     <div className="font-semibold">{money(r.status === 'ENVIADA' || r.status === 'CERRADA' ? r.sent_amount : r.amount)}</div>
-                    <div className="text-[11px] text-slate-500">{r.count} {r.count === 1 ? 'gasto' : 'gastos'}</div>
+                    <div className="text-[0.6875rem] text-slate-500">{r.count} {r.count === 1 ? 'gasto' : 'gastos'}</div>
                   </td>
                   <td className="px-3 py-2"><span className={`inline-block rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ${PERIOD_STATUS[r.status].cls}`}>{PERIOD_STATUS[r.status].label}</span></td>
                   <td className="px-3 py-2 text-xs text-slate-600">

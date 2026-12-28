@@ -59,7 +59,7 @@ export default function Transfers() {
       <ErrorBox error={list.error} />
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
         <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
             <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Fecha</th><th className="px-3 py-2">Origen</th><th className="w-6" /><th className="px-3 py-2">Destino</th>
               <th className="px-3 py-2 text-right">Productos</th>
               <th className="px-3 py-2">Nota</th><th className="px-3 py-2">Registrado por</th><th className="w-10" /></tr>
@@ -108,7 +108,7 @@ function TransferDetail({ id, onClose }: { id: number; onClose: () => void }) {
             {d.note && <div className="col-span-full"><dt className="text-xs text-slate-500">Nota</dt><dd>{d.note}</dd></div>}
           </dl>
           <table className="w-full rounded-md border border-slate-200">
-            <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+            <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
               <tr><th className="px-2 py-1.5">Producto</th><th className="px-2 py-1.5 text-right">Cant.</th></tr>
             </thead>
             <tbody>
@@ -118,7 +118,7 @@ function TransferDetail({ id, onClose }: { id: number; onClose: () => void }) {
                     <span className="font-mono text-xs text-slate-500">{l.product_code}</span> {l.product_name}
                     {l.units.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
-                        {l.units.map((u, i) => <span key={i} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px]">{Object.values(u).join(' / ')}</span>)}
+                        {l.units.map((u, i) => <span key={i} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[0.6875rem]">{Object.values(u).join(' / ')}</span>)}
                       </div>
                     )}
                   </td>

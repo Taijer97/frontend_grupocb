@@ -283,7 +283,7 @@ function BarList({ rows, limit, empty, selected, onPick }: {
                   })
                 }}
                 aria-label={`${r.name}: ${money(v)}, ${r.count} ventas`}
-                className={`grid w-full grid-cols-[minmax(7rem,44%)_1fr] items-center gap-3 rounded-md px-1.5 py-1 text-left text-[13px] max-sm:py-2 hover:bg-slate-50 disabled:cursor-default ${dim ? 'opacity-45' : ''}`}>
+                className={`grid w-full grid-cols-[minmax(7rem,44%)_1fr] items-center gap-3 rounded-md px-1.5 py-1 text-left text-[0.8125rem] max-sm:py-2 hover:bg-slate-50 disabled:cursor-default ${dim ? 'opacity-45' : ''}`}>
                 <span className={`truncate ${active ? 'font-semibold text-slate-900' : 'text-slate-700'}`} title={r.name}>{r.name}</span>
                 <span className="flex items-center gap-2">
                   <span className={`h-3.5 rounded-r-[4px] ${r.other ? 'bg-slate-300' : 'bg-chart-1'}`} style={{ width: `${Math.max(0.5, (v / max) * 78)}%` }} />
@@ -323,12 +323,12 @@ function ColumnChart({ rows }: { rows: { period: string; total: string; count: n
   const every = Math.ceil(rows.length / 14) // etiquetas del eje sin amontonarse
   const h = hover !== null ? rows[hover] : null
   return (
-    <div className="max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4"><div className="relative max-sm:min-w-[600px]">
+    <div className="max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4"><div className="relative max-sm:min-w-[37.5rem]">
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Ventas por periodo" onMouseLeave={() => setHover(null)}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className="stroke-slate-200" strokeWidth={1} />
-            <text x={L - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-slate-500 text-[11px] tabular-nums">{compact(t, '')}</text>
+            <text x={L - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-slate-500 text-[0.6875rem] tabular-nums">{compact(t, '')}</text>
           </g>
         ))}
         {rows.map((r, i) => {
@@ -344,7 +344,7 @@ function ColumnChart({ rows }: { rows: { period: string; total: string; count: n
                   d={`M${x0},${y(0)} V${y0 + rad} Q${x0},${y0} ${x0 + rad},${y0} H${x0 + bw - rad} Q${x0 + bw},${y0} ${x0 + bw},${y0 + rad} V${y(0)} Z`} />
               )}
               {i % every === 0 && (
-                <text x={cx} y={H - 8} textAnchor="middle" className="fill-slate-500 text-[11px]">{periodLabel(r.period)}</text>
+                <text x={cx} y={H - 8} textAnchor="middle" className="fill-slate-500 text-[0.6875rem]">{periodLabel(r.period)}</text>
               )}
               {/* zona de hover más grande que la columna */}
               <rect x={L + band * i} y={T} width={band} height={ph} fill="transparent" onMouseEnter={() => setHover(i)} />
@@ -369,8 +369,8 @@ function RankTable({ rows, what }: { rows: Row[]; what: string }) {
   const total = sumOf(rows)
   return (
     <div className="max-h-96 overflow-auto">
-      <table className="w-full text-[13px]">
-        <thead className="sticky top-0 bg-surface text-left text-[11px] font-semibold tracking-wide whitespace-nowrap text-slate-500 uppercase">
+      <table className="w-full text-[0.8125rem]">
+        <thead className="sticky top-0 bg-surface text-left text-[0.6875rem] font-semibold tracking-wide whitespace-nowrap text-slate-500 uppercase">
           <tr><th className="py-1.5 pr-2">#</th><th className="py-1.5 pr-2">{what}</th><th className="py-1.5 pr-2 text-right">Ventas</th>
             <th className="py-1.5 pr-2 text-right">Vendido</th><th className="py-1.5 text-right">Del total</th></tr>
         </thead>
@@ -393,8 +393,8 @@ function RankTable({ rows, what }: { rows: Row[]; what: string }) {
 function PeriodTable({ rows, total }: { rows: { period: string; total: string; count: number }[]; total: number }) {
   return (
     <div className="max-h-96 overflow-auto">
-      <table className="w-full text-[13px]">
-        <thead className="sticky top-0 bg-surface text-left text-[11px] font-semibold tracking-wide whitespace-nowrap text-slate-500 uppercase">
+      <table className="w-full text-[0.8125rem]">
+        <thead className="sticky top-0 bg-surface text-left text-[0.6875rem] font-semibold tracking-wide whitespace-nowrap text-slate-500 uppercase">
           <tr><th className="py-1.5 pr-2">Periodo</th><th className="py-1.5 pr-2 text-right">Ventas</th>
             <th className="py-1.5 pr-2 text-right">Vendido</th><th className="py-1.5 text-right">Del total</th></tr>
         </thead>

@@ -43,7 +43,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
               else if (e.key === 'Enter') { e.preventDefault(); go(results[sel]) }
               else if (e.key === 'Escape') onClose()
             }} />
-          <kbd className="rounded border border-slate-200 px-1.5 text-[10px] text-slate-400 max-sm:hidden">Esc</kbd>
+          <kbd className="rounded border border-slate-200 px-1.5 text-[0.625rem] text-slate-400 max-sm:hidden">Esc</kbd>
           <button type="button" onClick={onClose} aria-label="Cerrar" className="-mr-1 grid size-9 shrink-0 place-items-center text-slate-400 sm:hidden"><X size={18} /></button>
         </div>
         <ul className="max-h-80 overflow-y-auto py-1 max-sm:max-h-[50dvh]">

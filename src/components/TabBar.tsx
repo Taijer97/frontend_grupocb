@@ -139,7 +139,7 @@ export default function TabBar({ state, onClose }: { state: TabsState; onClose: 
             </button>
             <button role="menuitem" type="button" className={row} onClick={pick(() => onClose([target.path]))}><X size={15} /> Cerrar</button>
             <button role="menuitem" type="button" className={row} disabled={!loose.length} onClick={pick(() => onClose(loose))}>
-              <span className="w-[15px]" /> Cerrar las demás
+              <span className="w-[0.9375rem]" /> Cerrar las demás
             </button>
           </> : (
             <div className="max-h-[60vh] overflow-y-auto">
@@ -155,7 +155,7 @@ export default function TabBar({ state, onClose }: { state: TabsState; onClose: 
           <div className="my-1 h-px bg-slate-200" />
           <button role="menuitem" type="button" className={row} disabled={!open.some((t) => !t.pinned)}
             onClick={pick(() => onClose(open.filter((t) => !t.pinned).map((t) => t.path)))}>
-            <span className="w-[15px]" /> Cerrar todas
+            <span className="w-[0.9375rem]" /> Cerrar todas
           </button>
         </div>
       )}
@@ -164,7 +164,7 @@ export default function TabBar({ state, onClose }: { state: TabsState; onClose: 
 }
 
 const tabCls = (active: boolean) => cx(
-  'flex h-8 items-center gap-1.5 rounded-t-lg border border-b-0 text-[13px] whitespace-nowrap transition-colors',
+  'flex h-8 items-center gap-1.5 rounded-t-lg border border-b-0 text-[0.8125rem] whitespace-nowrap transition-colors',
   active ? 'border-slate-200 bg-surface font-medium text-brand-700' : 'border-transparent text-slate-600 hover:bg-slate-200/70 hover:text-slate-900',
 )
 

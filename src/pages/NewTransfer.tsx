@@ -106,7 +106,7 @@ export default function NewTransfer() {
           ) : <p className="text-sm text-slate-500">Elige primero la ubicación de origen.</p>}
         </div>
         <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
             <tr><th className="px-3 py-2">Producto</th><th className="w-28 px-3 py-2 text-right">En origen</th><th className="w-28 px-3 py-2">Mover</th><th className="w-10" /></tr>
           </thead>
           <tbody>
@@ -167,7 +167,7 @@ function LineRow({ line, fromId, onChange, onRemove }: {
         {isUnit && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {units.data?.map((u) => (
-              <label key={u.id} className={`flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] max-sm:gap-2 max-sm:px-2.5 max-sm:py-1.5 max-sm:text-xs ${line.unitIds.includes(u.id) ? 'border-brand-500 bg-brand-50' : 'border-slate-200'}`}>
+              <label key={u.id} className={`flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[0.6875rem] max-sm:gap-2 max-sm:px-2.5 max-sm:py-1.5 max-sm:text-xs ${line.unitIds.includes(u.id) ? 'border-brand-500 bg-brand-50' : 'border-slate-200'}`}>
                 <input type="checkbox" className="accent-brand-600" checked={line.unitIds.includes(u.id)} onChange={() => toggle(u.id)} />
                 {Object.values(u.identifiers).join(' / ')}
               </label>

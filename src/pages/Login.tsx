@@ -64,7 +64,7 @@ export default function Login() {
       </div>
       <ThemeButton className="absolute top-4 right-4" />
 
-      <main className="relative w-full max-w-[380px]">
+      <main className="relative w-full max-w-[23.75rem]">
         <form key={shake} onSubmit={onSubmit} aria-busy={busy}
           className={`login-card relative overflow-hidden rounded-2xl border border-slate-200 bg-surface/95 px-7 py-8 shadow-xl shadow-black/5 backdrop-blur sm:px-8 ${shake ? 'shake' : ''}`}>
           {busy && <div aria-hidden className="login-bar"><span /></div>}
@@ -74,10 +74,10 @@ export default function Login() {
               <img src="/grupocb-isotipo.png" alt="" className="h-16 w-auto" />
               {(intro || busy) && <span aria-hidden className="shine" />}
             </div>
-            <div className="login-fade mt-3 text-[26px] leading-none font-extrabold tracking-tight italic" style={{ animationDelay: '.35s' }}>
+            <div className="login-fade mt-3 text-[1.625rem] leading-none font-extrabold tracking-tight italic" style={{ animationDelay: '.35s' }}>
               <span className="text-[#0f2a5c] dark:text-white">GRUPO</span><span className="text-[#1a56c4] dark:text-sky-400">CB</span>
             </div>
-            <div className="login-fade mt-1.5 text-[10px] font-semibold tracking-[0.28em] text-slate-500" style={{ animationDelay: '.45s' }}>GRUPO EMPRESARIAL</div>
+            <div className="login-fade mt-1.5 text-[0.625rem] font-semibold tracking-[0.28em] text-slate-500" style={{ animationDelay: '.45s' }}>GRUPO EMPRESARIAL</div>
           </div>
 
           {info.data?.dev_login && (

@@ -115,7 +115,7 @@ export default function AdminImport() {
           {p.errors > 0 && <p className="flex items-center gap-1.5 border-b border-slate-100 bg-amber-50 px-4 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"><CircleAlert size={14} /> Las filas con error no se importan. Corrígelas en el archivo y vuelve a subirlo.</p>}
           <div className="max-h-[55vh] overflow-auto">
             <table className="rtable w-full text-sm">
-              <thead className="sticky top-0 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+              <thead className="sticky top-0 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
                 <tr><th className="px-3 py-2">Fila</th><th className="px-3 py-2">Resultado</th><th className="px-3 py-2">{kind === 'docentes' ? 'DNI' : 'Convenio'}</th>
                   <th className="px-3 py-2">{kind === 'docentes' ? 'Docente' : 'Institución'}</th><th className="px-3 py-2">Detalle</th></tr>
               </thead>

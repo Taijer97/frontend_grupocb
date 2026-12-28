@@ -84,7 +84,8 @@ export function useLightTheme() {
     const root = document.documentElement
     const wasDark = root.classList.contains('dark')
     root.classList.remove('dark')
-    return () => { if (wasDark) root.classList.add('dark') }
+    root.dataset.paper = '' // la hoja se ve a tamaño real (ver index.css)
+    return () => { if (wasDark) root.classList.add('dark'); delete root.dataset.paper }
   }, [])
 }
 

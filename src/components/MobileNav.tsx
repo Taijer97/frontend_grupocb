@@ -15,7 +15,7 @@ export default function MobileNav({ onTabs, tabCount, unsaved, onMenu, menuOpen 
     .filter((p, i, all) => all.indexOf(p) === i && p !== '/' && pinInfo(p) && can(p))
     .slice(0, 2)
 
-  const item = 'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[10.5px] font-medium'
+  const item = 'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[0.65625rem] font-medium'
   const idle = 'text-slate-500 active:bg-slate-100'
   return (
     <nav aria-label="Navegación rápida"
@@ -35,7 +35,7 @@ export default function MobileNav({ onTabs, tabCount, unsaved, onMenu, menuOpen 
       <button type="button" data-tour="tabs" onClick={onTabs} aria-label={`Pantallas abiertas: ${tabCount}${unsaved ? ', con datos sin guardar' : ''}`} className={`${item} ${idle}`}>
         <span className="relative">
           <Layers size={20} />
-          {tabCount > 0 && <span className={`absolute -top-1.5 left-3 min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-semibold ${unsaved ? 'bg-amber-400 text-slate-900' : 'bg-brand-600 text-white'}`}>{tabCount}</span>}
+          {tabCount > 0 && <span className={`absolute -top-1.5 left-3 min-w-4 rounded-full px-1 text-center text-[0.625rem] leading-4 font-semibold ${unsaved ? 'bg-amber-400 text-slate-900' : 'bg-brand-600 text-white'}`}>{tabCount}</span>}
         </span> Abiertas
       </button>
       <button type="button" data-tour="menu" onClick={onMenu} aria-expanded={menuOpen} className={`${item} ${menuOpen ? 'text-brand-700' : idle}`}>

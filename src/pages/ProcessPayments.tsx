@@ -299,7 +299,7 @@ export default function ProcessPayments({ mode = 'credit' }: { mode?: ProcessMod
       </label>
       <div ref={box} data-tour="cobros-lista" className="rounded-xl border border-slate-200 bg-surface shadow-card sm:max-h-[62vh] sm:overflow-auto">
         <table className="rtable w-full text-sm">
-          <thead className="sticky top-0 z-[1] border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <thead className="sticky top-0 z-[1] border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
             <tr>
               <th className="w-10 px-3 py-2">
                 <input type="checkbox" className="accent-brand-600" aria-label="Elegir todas" checked={allSelected}
@@ -425,17 +425,17 @@ const Row = memo(function Row({ row: r, edit: e, onChange, showDiscount }: {
       <td className="px-3 py-1.5 text-xs whitespace-nowrap">{fmtDate(r.date)}</td>
       <td className="px-3 py-1.5 text-right tabular-nums whitespace-nowrap">
         {money(r.pending)}
-        {r.pending !== r.amount && <div className="text-[11px] text-slate-400">de {money(r.amount)}</div>}
+        {r.pending !== r.amount && <div className="text-[0.6875rem] text-slate-400">de {money(r.amount)}</div>}
       </td>
       <td className="px-3 py-1.5 text-right">
         <Input type="number" step="0.01" min="0" className={`ml-auto w-28 text-right tabular-nums ${problem ? '!border-red-400' : ''}`}
           value={e.pay} onChange={(ev) => set({ pay: ev.target.value })} aria-label="Monto cobrado" title={problem ?? undefined} />
         {e.selected && left > 0 && !problem && (
-          <div className={`mt-0.5 text-[11px] ${e.close ? 'text-amber-700' : 'text-slate-500'}`}>
+          <div className={`mt-0.5 text-[0.6875rem] ${e.close ? 'text-amber-700' : 'text-slate-500'}`}>
             {e.close ? `${money(fromCents(left))} a adicional` : `queda ${money(fromCents(left))}`}
           </div>
         )}
-        {problem && <div className="mt-0.5 text-[11px] text-red-600">{problem}</div>}
+        {problem && <div className="mt-0.5 text-[0.6875rem] text-red-600">{problem}</div>}
       </td>
       {showDiscount && (
         <td className="px-3 py-1.5 text-right">

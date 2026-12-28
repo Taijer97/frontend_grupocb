@@ -22,7 +22,7 @@ export default function ProductPicker({ onPick, inStockAt }: { onPick: (p: Produ
             <li key={p.id}>
               <button type="button" className="w-full px-3 py-2.5 text-left text-sm hover:bg-brand-50 sm:py-1.5" onClick={() => { onPick(p); setText('') }}>
                 <span className="font-mono text-xs text-slate-500">{p.code}</span> {p.name}
-                {p.tracking_type === 'UNIT' && <span className="ml-1 text-[10px] uppercase text-amber-600">con serie</span>}
+                {p.tracking_type === 'UNIT' && <span className="ml-1 text-[0.625rem] uppercase text-amber-600">con serie</span>}
                 {inStockAt !== undefined && (p.stock ?? 0) > 0 && <span className="float-right text-xs text-slate-500 tabular-nums">Stock: {p.stock}</span>}
               </button>
             </li>

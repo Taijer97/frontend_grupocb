@@ -108,7 +108,7 @@ export default function AdminPermissions() {
                     {ACTIONS.map((a) => {
                       const all = ids.every((id) => get(id)[a.key])
                       return (
-                        <th key={a.key} className="w-24 px-2 py-2 text-center text-[11px] font-semibold tracking-wide max-sm:w-[3.6rem] max-sm:px-0.5 max-sm:text-[9.5px] max-sm:tracking-normal text-slate-500 uppercase">
+                        <th key={a.key} className="w-24 px-2 py-2 text-center text-[0.6875rem] font-semibold tracking-wide max-sm:w-[3.6rem] max-sm:px-0.5 max-sm:text-[0.59375rem] max-sm:tracking-normal text-slate-500 uppercase">
                           <label className="flex cursor-pointer flex-col items-center gap-1" title={`${a.label}: todo el módulo`}>
                             {a.label}
                             <input type="checkbox" className="accent-brand-600" disabled={!editable} checked={all}

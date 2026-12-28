@@ -51,7 +51,7 @@ export default function NotificationBell() {
         className="relative grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100">
         <Bell size={18} />
         {unread > 0 && (
-          <span className="absolute top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-red-600 px-1 text-[10px] leading-none font-semibold text-white">
+          <span className="absolute top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-red-600 px-1 text-[0.625rem] leading-none font-semibold text-white">
             {unread > 9 ? '9+' : unread}
           </span>
         )}
@@ -77,7 +77,7 @@ export default function NotificationBell() {
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-slate-900">{n.title}</span>
                   {n.body && <span className="mt-0.5 block text-xs break-words text-slate-600">{n.body}</span>}
-                  <span className="mt-1 block text-[11px] text-slate-400">
+                  <span className="mt-1 block text-[0.6875rem] text-slate-400">
                     {fmtDateTime(n.at)}{n.own && <span className="ml-1.5 rounded bg-slate-100 px-1 text-slate-500">Enviado por ti</span>}
                   </span>
                 </span>

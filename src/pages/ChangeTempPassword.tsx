@@ -28,7 +28,7 @@ export default function ChangeTempPassword() {
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-canvas p-4">
       <ThemeButton className="absolute top-4 right-4" />
-      <main className="w-full max-w-[400px]">
+      <main className="w-full max-w-[25rem]">
         <form onSubmit={submit} className="rounded-2xl border border-slate-200 bg-surface px-7 py-8 shadow-xl shadow-black/5 sm:px-8">
           <div className="mb-5 flex flex-col items-center text-center">
             <span className="flex size-12 items-center justify-center rounded-full bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"><KeyRound size={22} /></span>

@@ -130,7 +130,7 @@ export default function Expenses({ startNew = false }: { startNew?: boolean }) {
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-card">
         <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
             <tr>
               <th className="px-3 py-2">Descripción</th><th className="px-3 py-2">Fecha</th><th className="px-3 py-2">Sede</th>
               <th className="px-3 py-2">Categoría</th><th className="px-3 py-2">Comprobante</th><th className="px-3 py-2">Pagado a</th>
@@ -144,7 +144,7 @@ export default function Expenses({ startNew = false }: { startNew?: boolean }) {
               </EmptyRow>
             ) : rows.map((r) => (
               <tr key={r.id} onClick={() => setEditing(r)} className={`cursor-pointer border-t border-slate-100 hover:bg-slate-50 ${r.voided ? 'text-slate-400' : ''}`}>
-                <td className="px-3 py-2 font-medium max-sm:col-span-2">{r.description}{r.voided && <span className="ml-2 rounded bg-rose-50 px-1.5 text-[11px] font-medium text-rose-700">Anulado</span>}{r.mode === 'CAJA' && <span className="ml-2 rounded bg-brand-50 px-1.5 text-[11px] font-medium whitespace-nowrap text-brand-700">Caja chica</span>}</td>
+                <td className="px-3 py-2 font-medium max-sm:col-span-2">{r.description}{r.voided && <span className="ml-2 rounded bg-rose-50 px-1.5 text-[0.6875rem] font-medium text-rose-700">Anulado</span>}{r.mode === 'CAJA' && <span className="ml-2 rounded bg-brand-50 px-1.5 text-[0.6875rem] font-medium whitespace-nowrap text-brand-700">Caja chica</span>}</td>
                 <td className="px-3 py-2 whitespace-nowrap tabular-nums">{fmtDate(r.date)}</td>
                 <td className="px-3 py-2">{r.store_name}</td>
                 <td className="px-3 py-2">{r.category}</td>

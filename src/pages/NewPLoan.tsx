@@ -62,7 +62,7 @@ export default function NewPLoan() {
   return (
     <>
       <PageHeader title="Nuevo préstamo personal" subtitle="Se registra pendiente; un responsable lo aprueba y recién ahí se genera el cronograma." />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_380px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_23.75rem]">
         <div className="space-y-4">
           <section className="rounded-xl border border-slate-200 bg-surface p-4 shadow-card">
             <h2 className="mb-2 text-sm font-semibold">Socio</h2>
@@ -126,7 +126,7 @@ export default function NewPLoan() {
               </dl>
               <div className="max-h-80 overflow-y-auto">
                 <table className="w-full text-sm">
-                  <thead className="text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase"><tr><th className="py-1">Nº</th><th>Vence</th><th className="text-right">Cuota</th></tr></thead>
+                  <thead className="text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase"><tr><th className="py-1">Nº</th><th>Vence</th><th className="text-right">Cuota</th></tr></thead>
                   <tbody>{quote.data.rows.map((r) => <tr key={r.num} className="border-t border-slate-100"><td className="py-1">{r.num}</td><td>{fmtDate(r.due_date)}</td><td className="text-right tabular-nums">{money(r.total)}</td></tr>)}</tbody>
                 </table>
               </div>

@@ -192,7 +192,7 @@ function UnitDetail({ id, hl }: { id: number; hl: string }) {
             const E = EVENT[e.kind]
             return (
               <li key={i} className="relative">
-                <span className={`absolute top-0 -left-[37px] flex size-7 items-center justify-center rounded-full ring-4 ring-surface ${E.cls}`}><E.icon size={14} /></span>
+                <span className={`absolute top-0 -left-[2.3125rem] flex size-7 items-center justify-center rounded-full ring-4 ring-surface ${E.cls}`}><E.icon size={14} /></span>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <div className="font-medium">{e.title}</div>
                   <div className="text-xs text-slate-500 tabular-nums">{when(e.at)}</div>
@@ -209,7 +209,7 @@ function UnitDetail({ id, hl }: { id: number; hl: string }) {
           })}
           {d.status === 'IN_STOCK' && (
             <li className="relative">
-              <span className="absolute top-0 -left-[37px] flex size-7 items-center justify-center rounded-full bg-emerald-600 text-white ring-4 ring-surface"><CircleCheck size={14} /></span>
+              <span className="absolute top-0 -left-[2.3125rem] flex size-7 items-center justify-center rounded-full bg-emerald-600 text-white ring-4 ring-surface"><CircleCheck size={14} /></span>
               <div className="font-medium">Hoy: en stock en {d.location}</div>
             </li>
           )}

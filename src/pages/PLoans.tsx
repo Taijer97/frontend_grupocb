@@ -132,7 +132,7 @@ export default function PLoans() {
       <ErrorBox error={list.error} />
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
         <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
             <tr>
               <th className="px-3 py-2">DNI</th><th className="px-3 py-2">Cliente</th><th className="px-3 py-2">Convenio</th>
               <th className="px-3 py-2">Código</th><th className="px-3 py-2 text-right">Otorgado</th><th className="px-3 py-2 text-right">Cuota</th>
@@ -301,7 +301,7 @@ export function PLoanView({ id, onClose }: { id: number; onClose: () => void }) 
             <h3 className="mb-1.5 text-sm font-semibold">Cronograma</h3>
             <div className="overflow-x-auto rounded-md border border-slate-200">
               <table className="rtable w-full text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
                   <tr><th className={th}>Nº</th><th className={th}>Vence</th><th className={`${th} text-right`}>Capital</th><th className={`${th} text-right`}>Interés</th>
                     <th className={`${th} text-right`}>Adicional</th><th className={`${th} text-right`}>Pagado</th><th className={`${th} text-right`}>Saldo</th><th className={th}>Estado</th></tr>
                 </thead>
@@ -325,7 +325,7 @@ export function PLoanView({ id, onClose }: { id: number; onClose: () => void }) 
             <section>
               <h3 className="mb-1.5 text-sm font-semibold">Pagos</h3>
               <table className="rtable w-full rounded-md border border-slate-200 text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
                   <tr><th className={th}>Fecha</th><th className={th}>Recibo</th><th className={th}>Cuotas</th><th className={th}>Modo</th><th className={`${th} text-right`}>Monto</th><th className={th}>Estado</th></tr>
                 </thead>
                 <tbody>
@@ -345,7 +345,7 @@ export function PLoanView({ id, onClose }: { id: number; onClose: () => void }) 
             <section>
               <h3 className="mb-1.5 text-sm font-semibold">Reestructuraciones</h3>
               <table className="rtable w-full rounded-md border border-slate-200 text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
                   <tr><th className={th}>Fecha</th><th className={th}>Tipo</th><th className={th}>Cuotas</th><th className={`${th} text-right`}>Monto</th><th className={`${th} text-right`}>Nuevo monto</th><th className={th}>Por</th></tr>
                 </thead>
                 <tbody>

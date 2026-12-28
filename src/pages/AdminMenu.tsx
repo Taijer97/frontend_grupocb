@@ -55,7 +55,7 @@ export default function AdminMenu() {
                     </button>
                     <Input value={cfg.labels[i.path] ?? ''} placeholder={i.label} maxLength={40} disabled={!editable} aria-label={`Nombre de ${i.label}`}
                       onChange={(e) => rename(i.path, e.target.value)} className="h-8 text-sm" />
-                    {!i.ready && <span className="shrink-0 text-[10px] text-slate-400 uppercase">en construcción</span>}
+                    {!i.ready && <span className="shrink-0 text-[0.625rem] text-slate-400 uppercase">en construcción</span>}
                   </li>
                 )
               })}

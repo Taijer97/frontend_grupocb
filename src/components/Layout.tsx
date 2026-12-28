@@ -141,7 +141,7 @@ export default function Layout({ location, nav, routes }: { location: Location; 
 
       {/* Menú lateral */}
       <aside
-        className={`${mobileOpen ? 'flex' : 'hidden'} fixed inset-y-0 left-0 z-40 w-64 flex-col border-r border-slate-200 bg-surface md:static md:flex ${narrow ? 'md:w-[68px]' : 'md:w-64'} transition-[width] duration-200`}
+        className={`${mobileOpen ? 'flex' : 'hidden'} fixed inset-y-0 left-0 z-40 w-64 flex-col border-r border-slate-200 bg-surface md:static md:flex ${narrow ? 'md:w-[4.25rem]' : 'md:w-64'} transition-[width] duration-200`}
         onClick={(e) => (e.target as HTMLElement).closest('a') && setMobileOpen(false)}
         onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}
       >
@@ -153,7 +153,7 @@ export default function Layout({ location, nav, routes }: { location: Location; 
         </div>
 
         <nav data-tour="menu" className={`min-h-0 flex-1 space-y-0.5 overflow-y-auto pb-3 ${narrow ? 'px-2.5' : 'px-3'}`}>
-          {!narrow && <p className="px-2 pt-2 pb-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">Módulos</p>}
+          {!narrow && <p className="px-2 pt-2 pb-1.5 text-[0.6875rem] font-semibold tracking-wider text-slate-400 uppercase">Módulos</p>}
           {groups.map((group) => {
             const Icon = group.icon
             const active = group.label === current
@@ -181,13 +181,13 @@ export default function Layout({ location, nav, routes }: { location: Location; 
                   <ChevronDown size={15} className={`ml-auto text-slate-400 transition-transform ${open ? '' : '-rotate-90'}`} />
                 </button>
                 {open && (
-                  <div className="mt-0.5 mb-1 ml-[17px] space-y-0.5 border-l border-slate-200 pl-3">
+                  <div className="mt-0.5 mb-1 ml-[1.0625rem] space-y-0.5 border-l border-slate-200 pl-3">
                     {group.items.map((item) => (
                       <div key={item.path} className="group/item relative">
                         <NavLink to={item.path} end className={({ isActive }) => `${subCls(isActive)} pr-7 max-md:py-2.5 max-md:pr-10`}>
                           <span className="flex-1 truncate">{item.label}</span>
-                          {!item.ready && <span className="rounded bg-slate-100 px-1.5 py-px text-[10px] font-medium text-slate-500">Pronto</span>}
-                          {item.ready && noteFor(item.path) !== undefined && <span className="shrink-0 rounded bg-amber-50 px-1.5 py-px text-[10px] font-medium text-amber-700">En desarrollo</span>}
+                          {!item.ready && <span className="rounded bg-slate-100 px-1.5 py-px text-[0.625rem] font-medium text-slate-500">Pronto</span>}
+                          {item.ready && noteFor(item.path) !== undefined && <span className="shrink-0 rounded bg-amber-50 px-1.5 py-px text-[0.625rem] font-medium text-amber-700">En desarrollo</span>}
                         </NavLink>
                         {item.ready && <PinButton path={item.path} className="absolute top-1/2 right-1 -translate-y-1/2 max-md:right-0" />}
                       </div>
@@ -230,7 +230,7 @@ export default function Layout({ location, nav, routes }: { location: Location; 
           <nav aria-label="Ruta" className="hidden min-w-0 items-center gap-1.5 text-sm sm:flex">
             {crumbGroup && <><span className="hidden whitespace-nowrap text-slate-500 lg:inline">{crumbGroup}</span><ChevronRight size={14} className="hidden shrink-0 text-slate-300 lg:block" /></>}
             <span className="truncate font-medium text-slate-900">{crumbPage ?? APP_NAME}</span>
-            {noteFor(pathname) !== undefined && <span className="shrink-0 rounded bg-amber-50 px-1.5 py-px text-[11px] font-medium text-amber-700">En desarrollo</span>}
+            {noteFor(pathname) !== undefined && <span className="shrink-0 rounded bg-amber-50 px-1.5 py-px text-[0.6875rem] font-medium text-amber-700">En desarrollo</span>}
             {pathname !== '/' && pinInfo(pathname) && <PinButton path={pathname} always />}
           </nav>
 
@@ -239,7 +239,7 @@ export default function Layout({ location, nav, routes }: { location: Location; 
             <button data-tour="search" onClick={() => setPaletteOpen(true)}
               className="hidden h-9 w-64 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-left text-sm text-slate-400 transition hover:border-slate-300 lg:flex">
               <Search size={15} /> <span className="flex-1">Buscar…</span>
-              <kbd className="rounded border border-slate-200 bg-surface px-1.5 font-sans text-[10px] font-medium text-slate-500">Ctrl K</kbd>
+              <kbd className="rounded border border-slate-200 bg-surface px-1.5 font-sans text-[0.625rem] font-medium text-slate-500">Ctrl K</kbd>
             </button>
             <button data-tour="search" onClick={() => setPaletteOpen(true)} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Buscar">
               <Search size={18} />
@@ -255,7 +255,7 @@ export default function Layout({ location, nav, routes }: { location: Location; 
         <TabBar state={tabs} onClose={closing.request} />
 
         <main ref={mainRef} onScroll={(e) => { if (e.target === e.currentTarget) scrolls.current.set(paneId, e.currentTarget.scrollTop) }} className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-6 lg:p-8">
-          <div ref={pageRef} className="mx-auto max-w-[1400px]">
+          <div ref={pageRef} className="mx-auto max-w-[87.5rem]">
             {tabs.tabs.filter((t) => t.mounted).sort((a, b) => a.id - b.id).map((t) => (
               <TabPane key={t.id} path={t.path} search={t.search} active={t.path === pathname}
                 // con datos sin guardar no se le cierra la pantalla: el aviso sale cuando guarde
@@ -372,7 +372,7 @@ function topCls(active: boolean, narrow = false) {
 
 function subCls(active: boolean) {
   return [
-    'flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors',
+    'flex items-center gap-2 rounded-md px-2 py-1.5 text-[0.8125rem] transition-colors',
     active ? 'bg-brand-50 font-medium text-brand-700' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900',
   ].join(' ')
 }

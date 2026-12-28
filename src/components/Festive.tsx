@@ -73,7 +73,7 @@ export function FestiveStrip() {
   const bulbs = active.theme === 'navidad' || active.theme === 'anio_nuevo'
   const n = 60
   return (
-    <div aria-hidden className="festive-strip pointer-events-none absolute inset-x-0 -bottom-[9px] z-20 h-[14px] overflow-hidden">
+    <div aria-hidden className="festive-strip pointer-events-none absolute inset-x-0 -bottom-[0.5625rem] z-20 h-[0.875rem] overflow-hidden">
       <svg width="100%" height="14" preserveAspectRatio="none" viewBox={`0 0 ${n * 24} 14`}>
         {bulbs && <path d={Array.from({ length: n }, (_, i) => `${i ? '' : 'M0 2 '}Q${i * 24 + 12} 7 ${(i + 1) * 24} 2`).join(' ')} stroke="#475569" strokeWidth="1" fill="none" opacity=".5" />}
         {Array.from({ length: n }, (_, i) => {

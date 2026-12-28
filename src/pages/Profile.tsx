@@ -71,7 +71,7 @@ function ProfileView({ data, onSaved }: { data: ProfileData; onSaved: () => void
         </dl>
       </section>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_340px]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_21.25rem]">
         <PersonalForm data={data} onSaved={onSaved} />
         <div className="space-y-5">
           <Card title="Tiendas y roles" icon={<Building2 size={16} />}>
@@ -193,7 +193,7 @@ function Card({ title, icon, action, children }: { title: string; icon: ReactNod
 
 function Chip({ tone, children }: { tone?: 'brand'; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${tone === 'brand' ? 'bg-brand-50 text-brand-700' : 'bg-slate-100 text-slate-600'}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium ${tone === 'brand' ? 'bg-brand-50 text-brand-700' : 'bg-slate-100 text-slate-600'}`}>
       {children}
     </span>
   )

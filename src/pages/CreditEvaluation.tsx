@@ -258,7 +258,7 @@ function Recent({ onOpen }: { onOpen: (id: number, dni: string) => void }) {
 }
 
 function StatusChip({ status }: { status: Status }) {
-  return <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-medium ${STATUS[status].cls}`}>{STATUS_SHORT[status]}</span>
+  return <span className={`inline-block rounded-full border px-2 py-0.5 text-[0.6875rem] font-medium ${STATUS[status].cls}`}>{STATUS_SHORT[status]}</span>
 }
 
 function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
@@ -289,7 +289,7 @@ function CustomerPanel({ c, onOpen, savedId }: { c: CustomerEval; onOpen: (id: n
       {c.credits.length > 0 ? (
         <>
           <table className="w-full text-xs">
-            <thead className="text-left text-[11px] text-slate-500 uppercase">
+            <thead className="text-left text-[0.6875rem] text-slate-500 uppercase">
               <tr><th className="py-1">Contrato</th><th className="py-1 text-right">Cuota</th><th className="py-1 text-right">Saldo</th></tr>
             </thead>
             <tbody>
@@ -587,7 +587,7 @@ function CaptchaDialog({ session, onClose, onRead }: { session: { id: string; ca
 function Row({ label, value, strong, minus, hint }: { label: ReactNode; value: string | null | undefined; strong?: boolean; minus?: boolean; hint?: ReactNode }) {
   return (
     <div className={`flex items-baseline justify-between gap-3 py-1 ${strong ? 'border-t border-slate-200 font-semibold' : ''}`}>
-      <span>{label}{hint && <span className="block text-[11px] font-normal text-slate-500">{hint}</span>}</span>
+      <span>{label}{hint && <span className="block text-[0.6875rem] font-normal text-slate-500">{hint}</span>}</span>
       <span className="tabular-nums whitespace-nowrap">{minus && Number(value) ? '− ' : ''}{money(value)}</span>
     </div>
   )
@@ -643,7 +643,7 @@ function ResultPanel({ r, priority, subtract, onPriority, onSubtract, hasCredits
         <dl className="grid grid-cols-3 gap-2 text-center">
           {([['Cuota máxima', r.capacity], ['Ya paga', r.committed], [free < 0 ? 'Se pasa por' : 'Disponible', Math.abs(free)]] as const).map(([k, v], i) => (
             <div key={k} className="min-w-0">
-              <dt className="text-[11px] text-slate-500">{k}</dt>
+              <dt className="text-[0.6875rem] text-slate-500">{k}</dt>
               <dd className={`text-sm font-bold whitespace-nowrap tabular-nums sm:text-lg ${i < 2 ? '' : free > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>{money(v)}</dd>
             </div>
           ))}
@@ -783,13 +783,13 @@ function Simulator({ r, c, onPlan }: { r: Result; c: CustomerEval; onPlan: (p: P
       )}
 
       <table className="mt-3 w-full text-xs">
-        <thead className="text-left text-[11px] text-slate-500 uppercase">
+        <thead className="text-left text-[0.6875rem] text-slate-500 uppercase">
           <tr><th className="py-1">Plazo</th><th className="py-1 text-right">Máximo en productos</th>{refi && debt > 0 && <th className="py-1 text-right">Total del contrato</th>}</tr>
         </thead>
         <tbody>
           {[SHORT_TERM, 10, 12, 15, 18, 24].map((k) => (
             <tr key={k} className={`border-t border-slate-100 ${k === n ? 'font-semibold' : ''}`}>
-              <td className="py-1.5"><button type="button" className="hover:underline" onClick={() => setMonths(String(k))}>{k} cuotas de hasta {money(budget)}</button>{k <= SHORT_TERM && <span className="ml-1.5 rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-brand-700">−{OFF_LABEL}</span>}</td>
+              <td className="py-1.5"><button type="button" className="hover:underline" onClick={() => setMonths(String(k))}>{k} cuotas de hasta {money(budget)}</button>{k <= SHORT_TERM && <span className="ml-1.5 rounded bg-brand-50 px-1.5 py-0.5 text-[0.6875rem] font-medium whitespace-nowrap text-brand-700">−{OFF_LABEL}</span>}</td>
               <td className="py-1.5 text-right tabular-nums">{money(maxNew(k))}</td>
               {refi && debt > 0 && <td className="py-1.5 text-right tabular-nums">{money(Math.round(maxNew(k) * priceRate(k) * 100) / 100 + carried)}</td>}
             </tr>
@@ -809,7 +809,7 @@ function BoletaPanel({ b, pdf }: { b: Boleta; pdf: string | null }) {
   }
   const list = (title: string, items: Concept[], total: string) => (
     <div>
-      <div className="mb-1 text-[11px] font-semibold text-slate-500 uppercase">{title}</div>
+      <div className="mb-1 text-[0.6875rem] font-semibold text-slate-500 uppercase">{title}</div>
       {items.map((i, n) => (
         <div key={n} className={`flex justify-between gap-2 py-0.5 ${/MULTIPLES\s?CB|COOPMULT/i.test(i.concepto) ? 'font-semibold text-brand-700 dark:text-brand-300' : ''}`}>
           <span className="min-w-0 truncate" title={i.concepto}>{i.concepto}</span><span className="tabular-nums">{money(i.monto)}</span>
