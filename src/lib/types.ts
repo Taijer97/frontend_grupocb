@@ -230,6 +230,7 @@ export interface Named { id: number; name: string; shortname: string | null; col
 
 export type CreditStatus = 'PENDING' | 'PAID' | 'REFINANCED'
 
+export type EmissionState = 'SIN_EMITIR' | 'PARCIAL' | 'POR_CONFIRMAR' | 'EMITIDO'
 export interface CreditSummary {
   id: number
   date: string
@@ -255,6 +256,8 @@ export interface CreditSummary {
   paid: boolean
   salesman: string | null
   add_time: string | null
+  /** Comprobante electrónico de sus productos; null = no se controla */
+  emission: EmissionState | null
   add_by: string | null
   /** Préstamos personales vigentes del mismo socio */
   ploan_count: number
@@ -271,6 +274,8 @@ export interface SaleLine {
   price: string | null
   total: string | null
   refinanced_credit_id: number | null
+  emission: EmissionState | null
+  edocs: string[]
   units: Record<string, string>[]
 }
 
@@ -298,6 +303,10 @@ export interface CreditPayment {
 }
 
 export interface Credit extends CreditSummary {
+  paymentmethod_id: number
+  agreement_id: number | null
+  /** Fecha de inicio alternativa; no mueve el cronograma */
+  as_date: string | null
   downpayment: string
   payment_frequency: string | null
   cus_address: string | null

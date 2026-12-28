@@ -14,6 +14,7 @@ export interface SaleLine {
   price: string
   description: string
   unitIds: number[]
+  issuerId?: number // empresa que emite, cuando el producto salió de almacenes de varias
 }
 
 export const cents = (v: string | number) => Math.round(Number(v || 0) * 100)
@@ -94,7 +95,7 @@ export function LineRow({ line, locationId, onChange, onRemove }: {
         {isUnit && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {units.data?.map((u) => (
-              <label key={u.id} className={`flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] max-sm:gap-2 max-sm:px-2.5 max-sm:py-1.5 max-sm:text-xs ${line.unitIds.includes(u.id) ? 'border-brand-500 bg-brand-50' : 'border-slate-200'}`}>
+              <label key={u.id} className={`flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[0.6875rem] max-sm:gap-2 max-sm:px-2.5 max-sm:py-1.5 max-sm:text-xs ${line.unitIds.includes(u.id) ? 'border-brand-500 bg-brand-50' : 'border-slate-200'}`}>
                 <input type="checkbox" className="accent-brand-600" checked={line.unitIds.includes(u.id)} onChange={() => toggle(u.id)} />
                 {Object.values(u.identifiers).join(' / ')}
               </label>

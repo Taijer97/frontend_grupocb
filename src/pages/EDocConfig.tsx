@@ -1,12 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CheckCircle2, CircleAlert, Pencil, Plus } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, CheckCircle2, CircleAlert, ImageUp, Pencil, Plus } from 'lucide-react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Button, EmptyRow, ErrorBox, Field, Input, Modal, PageHeader, Select } from '../components/ui'
 import { api } from '../lib/api'
 import { useAllStores } from '../lib/catalog'
-import type { EmissionConfig, EmissionPoint, Environment, Issuer } from '../lib/edocs'
+import { useEmissionConfig, type EmissionConfig, type EmissionPoint, type Environment, type Issuer } from '../lib/edocs'
 import { fmtDate } from '../lib/format'
+import { logoPng } from '../lib/logo'
 import { UI, useCan } from '../lib/permissions'
 import { toast } from '../lib/toast'
 import type { ApiResponse } from '../lib/types'
@@ -30,10 +31,11 @@ function useSave(path: string, method: 'POST' | 'PUT', done: () => void) {
 export default function EDocConfig() {
   const can = useCan()
   const editable = can([UI.emisionConfig], 'edit')
-  const q = useQuery({ queryKey: KEY, queryFn: () => api<ApiResponse<EmissionConfig>>('/edocs/config').then((r) => r.data) })
+  const q = useEmissionConfig()
   const [issuer, setIssuer] = useState<Issuer | 'new' | null>(null)
   const [point, setPoint] = useState<EmissionPoint | 'new' | null>(null)
   const c = q.data
+  const withoutPoint = c?.issuers.filter((i) => i.environment !== 'OFF' && !c.points.some((p) => p.issuer_id === i.id && p.active)) ?? []
   return (
     <>
       <PageHeader title="Configuración de emisión" subtitle="Empresas que emiten boletas y facturas electrónicas, y con qué serie e IGV lo hace cada tienda."
@@ -42,7 +44,7 @@ export default function EDocConfig() {
       {q.isPending && <p className="text-sm text-slate-500">Cargando…</p>}
       {c && !c.ready && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          Falta crear las tablas de la emisión electrónica. Con tu cuenta de administrador de MySQL, ejecuta el archivo <b>sql/2026-12-28_emision_electronica.sql</b> del backend y vuelve a abrir esta pantalla.
+          Falta crear una tabla de la emisión electrónica. Con tu cuenta de administrador de MySQL, ejecuta el archivo <b>sql/{c.missing}</b> del backend y vuelve a abrir esta pantalla.
         </div>
       )}
       {c?.ready && <>
@@ -53,9 +55,10 @@ export default function EDocConfig() {
             {c.issuers.map((i) => (
               <article key={i.id} className="flex flex-col rounded-xl border border-slate-200 bg-surface p-4 text-sm shadow-card">
                 <div className="flex items-start justify-between gap-2"><h3 className="font-semibold">{i.name}</h3>
-                  <span className={`shrink-0 rounded px-1.5 py-px text-[11px] font-semibold ${ENV[i.environment].style}`}>{ENV[i.environment].label}</span></div>
+                  <span className={`shrink-0 rounded px-1.5 py-px text-[0.6875rem] font-semibold ${ENV[i.environment].style}`}>{ENV[i.environment].label}</span></div>
                 <p className="text-xs text-slate-500">RUC {i.ruc}</p>
                 <p className="mt-1 text-xs text-slate-500">{i.address ?? 'Falta el domicilio fiscal'}</p>
+                <Logo issuer={i} editable={editable} />
                 <p className={`mt-3 flex gap-1.5 text-xs ${i.certificate_ready ? 'text-brand-700' : 'text-amber-700'}`}>
                   {i.certificate_ready ? <CheckCircle2 size={14} className="mt-px shrink-0" /> : <CircleAlert size={14} className="mt-px shrink-0" />}
                   <span>{i.certificate_message}{i.certificate_expires && ` Vence el ${fmtDate(i.certificate_expires)}.`}</span></p>
@@ -66,13 +69,18 @@ export default function EDocConfig() {
             {c.issuers.length === 0 && <p className="text-sm text-slate-500">Aún no hay empresas.</p>}
           </div>
         </section>
+        <Warehouses config={c} editable={editable} />
         <section>
           <div className="mb-2 flex items-center justify-between gap-2"><div><h2 className="font-semibold text-slate-800">Puntos de emisión</h2>
             <p className="text-xs text-slate-500">Uno por cada tienda y empresa. Usa series distintas a las del sistema anterior.</p></div>
             {can([UI.emisionConfig], 'add') && <Button variant="secondary" disabled={!c.issuers.length} onClick={() => setPoint('new')}><Plus size={15} /> Agregar punto</Button>}</div>
+          {withoutPoint.length > 0 && (
+            <p className="mb-2 flex gap-1.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><CircleAlert size={16} className="mt-0.5 shrink-0" />
+              <span><b>Falta un paso:</b> {withoutPoint.map((i) => i.name).join(', ')} todavía no puede emitir. Agrega un punto de emisión para su tienda.</span></p>
+          )}
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
             <table className="rtable w-full text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+              <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
                 <tr><th className="px-3 py-2">Tienda</th><th className="px-3 py-2">Empresa</th><th className="px-3 py-2">Establecimiento</th><th className="px-3 py-2">Boletas</th><th className="px-3 py-2">Facturas</th><th className="px-3 py-2">IGV</th><th className="px-3 py-2">Estado</th><th /></tr>
               </thead>
               <tbody>
@@ -95,6 +103,59 @@ export default function EDocConfig() {
         {point && <PointForm config={c} point={point === 'new' ? null : point} onClose={() => setPoint(null)} />}
       </>}
     </>
+  )
+}
+
+/** Logo que sale en las boletas y facturas impresas de la empresa. Se ve sobre blanco, como en el papel. */
+function Logo({ issuer, editable }: { issuer: Issuer; editable: boolean }) {
+  const qc = useQueryClient()
+  const file = useRef<HTMLInputElement>(null)
+  const save = useMutation({
+    mutationFn: async (f: File | null) =>
+      api<ApiResponse<EmissionConfig>>(`/edocs/issuers/${issuer.id}/logo`, { method: 'PUT', body: { image: f && await logoPng(f) } }).then((r) => r.data),
+    onSuccess: (r, f) => { qc.setQueryData(KEY, r); void qc.invalidateQueries({ queryKey: ['edocs', 'doc'] }); toast.success(f ? 'Logo guardado' : 'Logo quitado') },
+    onError: (e) => toast.error('No se pudo guardar el logo', e.message),
+  })
+  if (!issuer.logo && !editable) return null
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      {issuer.logo && <img src={issuer.logo} alt={`Logo de ${issuer.name}`} className="h-14 max-w-40 rounded border border-slate-200 bg-[#fff] object-contain p-1" />}
+      {editable && <>
+        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label={`Logo de ${issuer.name}`}
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) save.mutate(f) }} />
+        <Button variant="secondary" disabled={save.isPending} onClick={() => file.current?.click()}><ImageUp size={14} /> {save.isPending ? 'Guardando…' : issuer.logo ? 'Cambiar logo' : 'Subir logo'}</Button>
+        {issuer.logo && <Button variant="ghost" disabled={save.isPending} onClick={() => save.mutate(null)}>Quitar</Button>}
+      </>}
+    </div>
+  )
+}
+
+/** Cada almacén es de una empresa: ella emite el comprobante de lo que salió de ahí. */
+function Warehouses({ config, editable }: { config: EmissionConfig; editable: boolean }) {
+  const qc = useQueryClient()
+  const save = useMutation({
+    mutationFn: (v: { id: number; issuer: number | null }) =>
+      api<ApiResponse<EmissionConfig>>(`/edocs/warehouses/${v.id}`, { method: 'PUT', body: { issuer_id: v.issuer } }).then((r) => r.data),
+    onSuccess: (r) => { qc.setQueryData(KEY, r); void qc.invalidateQueries({ queryKey: ['edocs'] }); toast.success('Empresa del almacén guardada') },
+  })
+  const without = config.warehouses.filter((w) => !w.issuer_id).length
+  return (
+    <section className="mb-6">
+      <h2 className="font-semibold text-slate-800">Empresa de cada almacén</h2>
+      <p className="mb-2 text-xs text-slate-500">Cada empresa emite solo lo que salió de sus almacenes. Si una venta lleva productos de dos empresas, salen dos comprobantes.</p>
+      <ErrorBox error={save.error} />
+      {without > 0 && <p className="mb-2 flex gap-1.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><CircleAlert size={16} className="mt-0.5 shrink-0" />
+        <span>{without === 1 ? 'Un almacén no tiene' : `${without} almacenes no tienen`} empresa: lo que salga de ahí no se puede emitir.</span></p>}
+      <div className="grid gap-x-6 gap-y-2 rounded-xl border border-slate-200 bg-surface p-4 shadow-card md:grid-cols-2">
+        {config.warehouses.map((w) => (
+          <label key={w.location_id} className="flex flex-wrap items-center gap-2 text-sm"><span className="min-w-0 flex-1 basis-36 font-medium">{w.name}</span>
+            <Select className="sm:!w-64" disabled={!editable || save.isPending} value={w.issuer_id ?? ''} onChange={(e) => save.mutate({ id: w.location_id, issuer: Number(e.target.value) || null })}>
+              <option value="">— Sin empresa —</option>{config.issuers.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+            </Select></label>
+        ))}
+        {config.warehouses.length === 0 && <p className="text-sm text-slate-500">No hay almacenes registrados.</p>}
+      </div>
+    </section>
   )
 }
 

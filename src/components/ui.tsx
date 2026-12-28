@@ -117,9 +117,10 @@ export function Modal({ title, open, onClose, children, footer, wide }: {
   )
 }
 
-export function ConfirmDialog({ open, message, onConfirm, onCancel, busy }: {
+export function ConfirmDialog({ open, message, onConfirm, onCancel, busy, confirmLabel = 'Eliminar' }: {
   open: boolean
   message: string
+  confirmLabel?: string
   onConfirm: () => void
   onCancel: () => void
   busy?: boolean
@@ -132,7 +133,7 @@ export function ConfirmDialog({ open, message, onConfirm, onCancel, busy }: {
       footer={
         <>
           <Button variant="secondary" onClick={onCancel}>Cancelar</Button>
-          <Button variant="danger" onClick={onConfirm} disabled={busy}>Eliminar</Button>
+          <Button variant="danger" onClick={onConfirm} disabled={busy}>{confirmLabel}</Button>
         </>
       }
     >

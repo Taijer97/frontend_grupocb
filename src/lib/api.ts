@@ -19,7 +19,7 @@ export class ApiError extends Error {
 
 type Query = Record<string, string | number | boolean | null | undefined>
 
-export async function api<T>(path: string, opts: { method?: string; body?: unknown; query?: Query } = {}): Promise<T> {
+export async function api<T>(path: string, opts: { method?: string; body?: unknown; query?: Query; file?: Blob } = {}): Promise<T> {
   const params = new URLSearchParams()
   for (const [k, v] of Object.entries(opts.query ?? {})) {
     if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
@@ -28,12 +28,13 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
   const headers: Record<string, string> = { Accept: 'application/json' }
   const token = tokenStore.get()
   if (token) headers.Authorization = `Bearer ${token}`
-  if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+  if (opts.file) headers['Content-Type'] = 'application/octet-stream'
+  else if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
 
   const res = await fetch(`/api${path}${qs ? `?${qs}` : ''}`, {
     method: opts.method ?? 'GET',
     headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    body: opts.file ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
   })
 
   // La contraseña se cambió mientras este pedido viajaba con la sesión anterior: se repite con la nueva

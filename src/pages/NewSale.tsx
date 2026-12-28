@@ -10,7 +10,8 @@ import { Button, ErrorBox, Field, Input, PageHeader, Select } from '../component
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useEmployees, useLocations, usePaymentMethods, useStores } from '../lib/catalog'
-import { useEmissionPoints } from '../lib/edocs'
+import { IssuerPicker } from '../components/EDocs'
+import { useDraftSplit, useEmissionPoints } from '../lib/edocs'
 import { money, isoDate } from '../lib/format'
 import type { ApiResponse, Customer, Sale } from '../lib/types'
 import { useAfterStamp, withMinTime } from '../lib/registerProgress'
@@ -50,9 +51,18 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
   // Con la empresa en producción, el comprobante es electrónico: el sistema pone la serie y el número, con fecha de hoy
   const emission = useEmissionPoints(Number(storeId) || null)
   const points = (emission.data ?? []).filter((p) => p.environment === 'PRODUCCION')
-  const [pointChoice, setPointChoice] = useState('') // '' = el primero; 'paper' = talonario
-  const point = pointChoice === 'paper' ? undefined : points.find((p) => String(p.id) === pointChoice) ?? points[0]
-  const pointSeries = point && (isInvoice ? point.invoice_series : point.ticket_series)
+  const [paper, setPaper] = useState(false)
+  const electronic = points.length > 0 && !paper
+  // Cada empresa emite lo que salió de sus almacenes: puede haber más de un comprobante
+  const ready = lines.filter((l) => l.quantity > 0)
+  const split = useDraftSplit(Number(storeId) || null, ready.map((l) => `${l.product.id}:${l.quantity}:${l.unitIds.join('.')}`), electronic)
+  const parts = (split.data?.parts ?? []).filter((p) => ready[p.line]).map((p) => ({ ...p, owner: p.issuer_id ?? ready[p.line].issuerId ?? null }))
+  const companies = (split.data?.companies ?? []).map((c) => {
+    const own = parts.filter((p) => p.owner === c.id)
+    return { ...c, parts: own, cents: own.reduce((t, p) => t + cents(ready[p.line].price) * p.quantity, 0) }
+  }).filter((c) => c.parts.length > 0)
+  const companyName = (id: number) => split.data?.companies.find((c) => c.id === id)?.name ?? ''
+  const seriesOf = (c: (typeof companies)[number]) => (isInvoice ? c.point?.invoice_series : c.point?.ticket_series)
 
   const location = locations.data?.find((l) => l.store_id === Number(storeId))
   const totalCents = lines.reduce((s, l) => s + cents(l.price) * (l.quantity || 0), 0)
@@ -69,7 +79,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
 
   function changeStore(v: string) {
     setStoreId(v)
-    setPointChoice('')
+    setPaper(false)
     setLines((ls) => ls.map((l) => (l.product.tracking_type === 'UNIT' ? { ...l, unitIds: [], quantity: 0 } : l)))
   }
 
@@ -81,10 +91,10 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
       method: 'POST',
       body: {
         voucher_type: type, store_id: Number(storeId),
-        ...(point ? { point_id: point.id, date: isoDate() } : { voucher_series: Number(series), voucher_num: Number(num), date }),
+        ...(electronic ? { electronic: true, date: isoDate() } : { voucher_series: Number(series), voucher_num: Number(num), date }),
         customer_id: customer?.id ?? null, cus_name: name.trim(), cus_idn: idn.trim(), cus_address: address.trim() || null,
         paymentmethod_id: Number(methodId), salesman_id: salesmanId ? Number(salesmanId) : null, note: note || null,
-        lines: lines.map(linePayload),
+        lines: lines.map((l) => ({ ...linePayload(l), issuer_id: l.issuerId ?? null })),
       },
     })),
     onError: () => top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), // el motivo sale arriba
@@ -99,10 +109,16 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
     !name.trim() && (isInvoice ? 'Escribe la razón social' : 'Escribe el nombre del cliente'),
     !idnOk && (isInvoice ? 'El RUC debe tener 11 dígitos' : 'El DNI debe tener 8 dígitos'),
     isInvoice && !address.trim() && 'La factura necesita la dirección del cliente',
-    point && !isInvoice && totalCents > 70000 && !idn.trim() && 'Una boleta de más de S/ 700 necesita el DNI del cliente',
+    electronic && !isInvoice && companies.some((c) => c.cents > 70000) && !idn.trim() && 'Una boleta de más de S/ 700 necesita el DNI del cliente',
     !!storeId && emission.isPending && 'Revisando cómo emite esta tienda…',
     emission.isError && 'No se pudo revisar cómo emite esta tienda: vuelve a elegirla',
     lines.length === 0 && 'Agrega al menos un producto',
+    electronic && split.isFetching && 'Revisando de qué almacén salió cada producto…',
+    electronic && split.isError && 'No se pudo revisar qué empresa emite cada producto',
+    electronic && parts.some((p) => p.state === 'SIN_EMPRESA') && 'Hay productos de un almacén sin empresa asignada',
+    electronic && parts.some((p) => p.state === 'ELEGIR' && !p.owner) && 'Elige qué empresa emite cada producto',
+    ...(electronic ? companies.map((c) => (c.environment !== 'PRODUCCION' ? `${c.name} todavía no emite comprobantes reales`
+      : !c.point && `${c.name} no tiene punto de emisión en esta tienda`)) : []),
     lines.some((l) => l.quantity <= 0 || cents(l.price) <= 0) && 'Revisa cantidades, precios y equipos elegidos',
   ].filter(Boolean) as string[]
 
@@ -123,15 +139,15 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
           </Field>
           {points.length > 0 && (
             <Field label="Comprobante *" className="sm:col-span-2 lg:col-span-2">
-              <Select value={point ? point.id : 'paper'} onChange={(e) => setPointChoice(e.target.value)}>
-                {points.map((p) => <option key={p.id} value={p.id}>Electrónica · {isInvoice ? p.invoice_series : p.ticket_series} · {p.issuer_name}</option>)}
+              <Select value={paper ? 'paper' : 'electronic'} onChange={(e) => setPaper(e.target.value === 'paper')}>
+                <option value="electronic">Electrónico</option>
                 <option value="paper">Del talonario (a mano)</option>
               </Select>
             </Field>
           )}
-          {point ? (
+          {electronic ? (
             <div className="self-end rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800 sm:col-span-3 lg:col-span-2">
-              El número lo pone el sistema al registrar, con fecha de hoy. {point.igv_mode === 'GRAVADO' ? 'Incluye IGV 18 %.' : 'Exonerada de IGV.'}
+              El número lo pone el sistema al registrar, con fecha de hoy. Se emite una {label} por cada empresa.
             </div>
           ) : <>
           <Field label="Serie *">
@@ -197,7 +213,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
         </div>
         <div className="overflow-x-auto">
           <table className="rtable w-full text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+            <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
               <tr><th className="px-3 py-2">Producto</th><th className="w-24 px-3 py-2 text-right">En tienda</th><th className="w-28 px-3 py-2">Cantidad</th><th className="w-36 px-3 py-2">Precio</th><th className="w-32 px-3 py-2 text-right">Total</th><th className="w-10" /></tr>
             </thead>
             <tbody>
@@ -209,7 +225,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
             </tbody>
             <tfoot>
               <tr className="border-t border-slate-200 font-semibold">
-                <td colSpan={4} className="px-3 py-2 text-right">{point?.igv_mode === 'EXONERADO' ? 'Total (exonerado de IGV)' : 'Total (precios con IGV)'}</td>
+                <td colSpan={4} className="px-3 py-2 text-right">{electronic ? 'Total' : 'Total (precios con IGV)'}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(fromCents(totalCents))}</td>
                 <td />
               </tr>
@@ -218,11 +234,40 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
         </div>
       </section>
 
+      {electronic && ready.length > 0 && (
+        <section className="mb-4 rounded-xl border border-slate-200 bg-surface p-4 text-sm shadow-card">
+          <h2 className="mb-2 font-semibold text-slate-700">{companies.length > 1 ? `Se emitirán ${companies.length} ${label}s` : `Se emitirá una ${label}`}</h2>
+          <ErrorBox error={split.error} />
+          {split.isPending && <p className="text-xs text-slate-500">Revisando de qué almacén salió cada producto…</p>}
+          {companies.map((c) => (
+            <div key={c.id} className="flex items-start justify-between gap-3 border-t border-slate-100 py-2 first-of-type:border-0">
+              <div className="min-w-0"><p className="font-medium">{c.name}{seriesOf(c) && <span className="ml-1.5 font-mono text-xs text-slate-500">{seriesOf(c)}</span>}</p>
+                <p className="text-xs text-slate-500">{c.parts.map((p) => `${p.quantity} × ${p.description}`).join(' · ')}</p>
+                {c.environment !== 'PRODUCCION' ? <p className="text-xs text-amber-700">Todavía no emite comprobantes reales.</p>
+                  : !c.point && <p className="text-xs text-amber-700">Falta su punto de emisión en esta tienda.</p>}</div>
+              <div className="shrink-0 text-right"><p className="font-semibold tabular-nums">{money(fromCents(c.cents))}</p>
+                {c.point && <p className="text-xs text-slate-500">{c.point.igv_mode === 'GRAVADO' ? 'Incluye IGV' : 'Exonerada'}</p>}</div>
+            </div>
+          ))}
+          {parts.some((p) => p.state === 'ELEGIR') && (
+            <div className="mt-2 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800">
+              <p>No se sabe con certeza de qué almacén salió. Elige qué empresa lo emite:</p>
+              {parts.filter((p) => p.state === 'ELEGIR').map((p) => <IssuerPicker key={ready[p.line].key} part={p} name={companyName} value={ready[p.line].issuerId}
+                onChange={(v) => update(ready[p.line].key, { issuerId: v })} />)}
+            </div>
+          )}
+          {parts.filter((p) => p.state === 'SIN_EMPRESA').map((p) => (
+            <p key={`${p.line}-${p.quantity}`} className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800">
+              {p.description}: salió de {p.warehouses.join(' y ')}, que no tiene empresa asignada. Se asigna en Configuración de emisión.</p>
+          ))}
+        </section>
+      )}
+
       <FormFooter problems={problems} busy={save.isPending} label={`Registrar ${label}`}
         dirty={lines.length > 0 || num !== '' || name.trim() !== ''}
         summary={<>Total <b className="ml-1 text-base tabular-nums">{money(fromCents(totalCents))}</b></>} />
       {(save.isPending || save.isSuccess) && (
-        <RegisterProgress done={save.isSuccess} what={label} code={point ? `${pointSeries}` : `${pad(series, 3)}-${pad(num, 6)}`} customer={name.trim()}
+        <RegisterProgress done={save.isSuccess} what={label} code={electronic ? companies.map(seriesOf).join(' y ') : `${pad(series, 3)}-${pad(num, 6)}`} customer={name.trim()}
           details={[money(fromCents(totalCents)), `${lines.length} ${lines.length === 1 ? 'producto' : 'productos'}`]}
           saving="Guardando comprobante, productos y stock" opening="Abriendo la venta…" />
       )}

@@ -1,21 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileCode2, Printer, Send } from 'lucide-react'
+import { FileCode2, Printer, Send, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { downloadFile } from '../lib/download'
-import { KIND_LABEL, STATUS, useEDoc, useEmissionPoints, type EDoc, type EDocRow, type EDocStatus } from '../lib/edocs'
+import { EMISSION, EXTERNAL_KIND, KIND_LABEL, STATUS, useEDoc, type EDoc, type EDocListRow, type EDocStatus, type Split, type SplitPart } from '../lib/edocs'
 import { fmtDate, money } from '../lib/format'
 import { UI, useCan } from '../lib/permissions'
 import { toast } from '../lib/toast'
-import type { ApiList, ApiResponse, Sale } from '../lib/types'
-import { Button, ErrorBox, Field, Input, Modal, Select } from './ui'
+import type { ApiList, ApiResponse, EmissionState, Sale } from '../lib/types'
+import { ExternalModal, ImportedBadge } from './EDocsUnify'
+import { Button, ConfirmDialog, ErrorBox, Field, Input, Modal, Select } from './ui'
 
 export function StatusBadge({ status }: { status: EDocStatus }) {
   const s = STATUS[status]
-  return <span title={s.help} className={`inline-block rounded px-1.5 py-px text-[11px] font-semibold ${s.style}`}>{s.label}</span>
+  return <span title={s.help} className={`inline-block rounded px-1.5 py-px text-[0.6875rem] font-semibold ${s.style}`}>{s.label}</span>
 }
-export const TestBadge = () => <span className="inline-block rounded bg-violet-100 px-1.5 py-px text-[11px] font-semibold text-violet-800">Prueba</span>
+/** Etiqueta de un contrato o producto: si ya tiene su comprobante. */
+export function EmissionBadge({ state, docs = [] }: { state: EmissionState; docs?: string[] }) {
+  const s = EMISSION[state]
+  return <span title={s.help} className={`inline-block rounded px-1.5 py-px text-[0.6875rem] font-semibold whitespace-nowrap ${s.style}`}>{s.label}{docs.length > 0 && ` · ${docs.join(' y ')}`}</span>
+}
+export const TestBadge = () => <span className="inline-block rounded bg-violet-100 px-1.5 py-px text-[0.6875rem] font-semibold text-violet-800">Prueba</span>
 
 /** Un comprobante: respuesta de SUNAT, imprimir, descargar y volver a enviar. */
 export function EDocModal({ id, onClose }: { id: number; onClose: () => void }) {
@@ -33,11 +39,23 @@ export function EDocModal({ id, onClose }: { id: number; onClose: () => void }) 
       setFix(null)
       qc.setQueryData(['edocs', 'doc', id], r)
       void qc.invalidateQueries({ queryKey: ['edocs'] })
-      void qc.invalidateQueries({ queryKey: ['sale'] })
+      for (const k of ['sale', 'credit', 'credits']) void qc.invalidateQueries({ queryKey: [k] })
       if (r.status === 'ACEPTADO' || r.status === 'OBSERVADO') toast.success(`${KIND_LABEL[r.kind]} ${r.label} aceptada por SUNAT`)
       else toast.error('SUNAT no la aceptó', r.sunat_message ?? undefined)
     },
   })
+  const [removing, setRemoving] = useState(false)
+  const remove = useMutation({
+    mutationFn: () => api(`/edocs/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      toast.success('Comprobante de prueba eliminado')
+      onClose()
+      void qc.invalidateQueries({ queryKey: ['edocs'], predicate: (x) => x.queryKey[1] !== 'doc' }) // el eliminado ya no se vuelve a pedir
+      void qc.invalidateQueries({ queryKey: ['sale'] })
+    },
+    onSettled: () => setRemoving(false),
+  })
+  const canRemove = d?.environment === 'BETA' && can([UI.comprobantes], 'delete')
   const download = (cdr: boolean) => downloadFile(`/edocs/${id}/file.xml`, cdr ? { cdr: 'true' } : {}).catch((e) => toast.error(e instanceof Error ? e.message : 'No se pudo descargar'))
   const canSend = d && ['PENDIENTE', 'ERROR'].includes(d.status) && can([UI.boleta, UI.factura, UI.comprobantes], 'add')
   const canFiles = can([UI.boleta, UI.factura, UI.comprobantes])
@@ -45,11 +63,12 @@ export function EDocModal({ id, onClose }: { id: number; onClose: () => void }) 
   return (
     <Modal wide open title={d ? `${KIND_LABEL[d.kind]} electrónica ${d.label}` : 'Comprobante'} onClose={onClose}
       footer={<>
+        {canRemove && <Button variant="secondary" className="mr-auto !text-red-600" disabled={send.isPending || d.status === 'ENVIANDO'} onClick={() => setRemoving(true)}><Trash2 size={15} /> Eliminar</Button>}
         <Button variant="secondary" onClick={onClose}>Cerrar</Button>
         {canSend && <Button variant="secondary" disabled={send.isPending} onClick={() => send.mutate()}><Send size={15} /> {send.isPending ? 'Enviando…' : d.status === 'ERROR' ? 'Corregir y enviar' : 'Enviar a SUNAT'}</Button>}
         {d && <Link to={`/emision/comprobantes/${d.id}/imprimir`}><Button><Printer size={15} /> Imprimir</Button></Link>}
       </>}>
-      <ErrorBox error={q.error ?? send.error} />
+      <ErrorBox error={q.error ?? send.error ?? remove.error} />
       {!d ? <p className="text-sm text-slate-500">{q.isPending ? 'Cargando…' : ''}</p> : (
         <div className="space-y-4 text-sm">
           <div className={`rounded-lg border p-3 ${['RECHAZADO', 'ERROR'].includes(d.status) ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-slate-200 bg-slate-50'}`}>
@@ -79,63 +98,153 @@ export function EDocModal({ id, onClose }: { id: number; onClose: () => void }) 
           </div>}
         </div>
       )}
+      <ConfirmDialog open={removing} busy={remove.isPending} onCancel={() => setRemoving(false)} onConfirm={() => remove.mutate()}
+        message={`Se eliminará ${d ? `la ${KIND_LABEL[d.kind].toLowerCase()} de prueba ${d.label}` : 'el comprobante de prueba'}. No se puede deshacer. La venta o el contrato no cambian.`} />
     </Modal>
   )
 }
 
-/** Dentro del detalle de una venta: sus comprobantes electrónicos y, si corresponde, el botón para emitir. */
+/** Dentro del detalle de un crédito: la boleta electrónica de los productos del contrato. */
+export function ContractEDocs({ saleId }: { saleId: number }) {
+  const can = useCan()
+  const allowed = can([UI.boleta, UI.comprobantes]) && can([UI.ventas, UI.ventaBoleta, UI.ventaFactura])
+  const q = useQuery({ queryKey: ['sale', saleId], enabled: allowed, queryFn: () => api<ApiResponse<Sale>>(`/sales/${saleId}`).then((r) => r.data) })
+  return q.data ? <SaleEDocs sale={q.data} /> : null
+}
+
+const cents = (v: string | null | undefined) => Math.round(Number(v || 0) * 100) || 0
+
+/** Datos del comprobante que se pueden corregir antes de emitir. */
+interface Fix { doc: string; name: string; address: string; texts: Record<number, string>; prices: Record<number, string>; reason: string }
+
+/** Dentro del detalle de una venta: sus comprobantes electrónicos y, por cada empresa con productos en ella, el botón para emitir. */
 export function SaleEDocs({ sale }: { sale: Sale }) {
   const qc = useQueryClient()
   const can = useCan()
-  const [viewing, setViewing] = useState<number | null>(null)
-  const [pointId, setPointId] = useState('')
-  const [asking, setAsking] = useState(false)
-  const docs = useQuery({ queryKey: ['edocs', 'sale', sale.id], queryFn: () => api<ApiList<EDocRow>>('/edocs', { query: { sale_id: sale.id } }).then((r) => r.data) })
+  const [viewing, setViewing] = useState<Pick<EDocListRow, 'source' | 'id'> | null>(null)
+  const [chosen, setChosen] = useState<Record<number, number>>({})
+  const [asking, setAsking] = useState<number | null>(null)
+  const [fix, setFix] = useState<Fix | null>(null)
+  const docs = useQuery({ queryKey: ['edocs', 'sale', sale.id], queryFn: () => api<ApiList<EDocListRow>>('/edocs', { query: { sale_id: sale.id } }).then((r) => r.data) })
   const kind = sale.voucher_type === 'I' ? '01' : '03'
+  const what = kind === '01' ? 'factura' : 'boleta'
   const allowed = can([kind === '01' ? UI.factura : UI.boleta], 'add')
-  const points = useEmissionPoints(allowed ? sale.store_id : null)
-  const valid = docs.data?.some((d) => d.environment === 'PRODUCCION' && d.status !== 'RECHAZADO')
-  const paper = sale.voucher_type !== 'C' && !sale.edoc_id
-  // En producción: un contrato sin boleta, o una venta cuyo comprobante fue rechazado. Las pruebas, siempre.
-  const usable = (points.data ?? []).filter((p) => p.environment === 'BETA' || (!valid && !paper))
-  const point = usable.find((p) => String(p.id) === pointId) ?? usable[0]
-  const emit = useMutation({
-    mutationFn: () => api<ApiResponse<EDoc>>('/edocs/emit', { method: 'POST', body: { sale_id: sale.id, point_id: point!.id } }).then((r) => r.data),
-    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['edocs'] }); void qc.invalidateQueries({ queryKey: ['sale'] }); setViewing(r.id) },
-    onSettled: () => setAsking(false),
+  const split = useQuery({
+    queryKey: ['edocs', 'sale-split', sale.id], enabled: allowed,
+    queryFn: () => api<ApiResponse<Split>>(`/edocs/sale/${sale.id}/split`).then((r) => r.data),
   })
-  if (!docs.data?.length && !usable.length) return null
-  const test = point?.environment === 'BETA'
+  const emit = useMutation({
+    mutationFn: (v: { issuer: number; fix: Fix }) => api<ApiResponse<EDoc>>('/edocs/emit', { method: 'POST', body: {
+      sale_id: sale.id, issuer_id: v.issuer, chosen, client_doc: v.fix.doc, client_name: v.fix.name, client_address: v.fix.address, // solo las que se cambiaron
+      descriptions: Object.fromEntries((split.data?.parts ?? []).filter((p) => v.fix.texts[p.line] !== undefined && v.fix.texts[p.line] !== p.description).map((p) => [p.line, v.fix.texts[p.line]])),
+      prices: Object.fromEntries((split.data?.parts ?? []).filter((p) => v.fix.prices[p.line] !== undefined && cents(v.fix.prices[p.line]) !== cents(p.price)).map((p) => [p.line, v.fix.prices[p.line]])),
+      price_reason: v.fix.reason,
+    } }).then((r) => r.data),
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['edocs'] }); for (const k of ['sale', 'credit', 'credits']) void qc.invalidateQueries({ queryKey: [k] }); setAsking(null); setViewing({ source: 'SISTEMA', id: r.id }) }, // si falla, la ventana queda abierta con lo que se corrigió
+  })
+  const paper = sale.voucher_type !== 'C' && !sale.edoc_id // ya tiene comprobante físico: solo pruebas
+  const companies = (split.data?.companies ?? []).filter((c) => c.environment !== 'OFF')
+  const active = allowed && companies.some((c) => c.environment === 'BETA' || !paper)
+  if (!docs.data?.length && !active) return null
+  const parts = active ? (split.data?.parts ?? []) : []
+  const all = split.data?.companies ?? []
+  const name = (id: number) => all.find((c) => c.id === id)?.name ?? ''
+  const owner = (p: SplitPart) => p.issuer_id ?? chosen[p.line] ?? null
+  const groups = all.map((c) => ({ ...c, parts: parts.filter((p) => owner(p) === c.id) })).filter((g) => g.parts.length > 0)
+  const doubtful = parts.filter((p) => p.state === 'ELEGIR' && !p.issued)
+  const orphan = parts.filter((p) => p.state === 'SIN_EMPRESA' && !p.issued)
+  const sum = (ps: SplitPart[]) => money(ps.reduce((t, p) => t + Math.round(Number(p.price) * 100) * p.quantity, 0) / 100)
+  const target = groups.find((g) => g.id === asking)
+  const issued = target && fix ? target.parts.reduce((t, p) => t + cents(fix.prices[p.line]) * p.quantity, 0) : 0 // céntimos, con los precios corregidos
+  const repriced = !!target && !!fix && target.parts.some((p) => cents(fix.prices[p.line]) !== cents(p.price))
+  const ask = (g: { id: number; parts: SplitPart[] }) => {
+    emit.reset()
+    setFix({ doc: sale.cus_idn ?? '', name: sale.cus_name ?? '', address: sale.cus_address ?? '', texts: Object.fromEntries(g.parts.map((p) => [p.line, p.description])),
+      prices: Object.fromEntries(g.parts.map((p) => [p.line, p.price ?? ''])), reason: '' })
+    setAsking(g.id)
+  }
+  const config = can([UI.emisionConfig]) && <Link to="/emision/configuracion" className="font-medium text-brand-700 underline">Configurar</Link>
   return (
     <section className="rounded-lg border border-slate-200 p-3">
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">Comprobante electrónico</h3>
-      <ErrorBox error={docs.error ?? emit.error} />
+      <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">Comprobantes electrónicos</h3>
+      <ErrorBox error={docs.error ?? split.error} />
       {docs.data?.map((d) => (
-        <button key={d.id} type="button" onClick={() => setViewing(d.id)} className="flex w-full flex-wrap items-center gap-2 rounded px-1 py-1.5 text-left hover:bg-slate-50">
-          <span className="font-medium">{KIND_LABEL[d.kind]} {d.label}</span><StatusBadge status={d.status} />{d.environment === 'BETA' && <TestBadge />}
-          <span className="ml-auto text-xs text-slate-500">{fmtDate(d.issued_at)} · Ver</span>
+        <button key={`${d.source}-${d.id}`} type="button" onClick={() => setViewing(d)} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded px-1 py-1.5 text-left hover:bg-slate-50">
+          <span className="font-medium">{EXTERNAL_KIND[d.kind]} {d.label}</span>{d.source === 'UNIFY' ? <ImportedBadge /> : <StatusBadge status={d.status} />}{d.environment === 'BETA' && <TestBadge />}
+          <span className="ml-auto text-xs text-slate-500">{money(d.total)} · {fmtDate(d.issued_at)} · Ver</span>
+          <span className="w-full text-xs text-slate-500">{d.issuer_name}</span>
         </button>
       ))}
-      {point && (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          {usable.length > 1 && (
-            <Select className="!w-auto max-w-full" value={point.id} onChange={(e) => setPointId(e.target.value)} aria-label="Empresa que emite">
-              {usable.map((p) => <option key={p.id} value={p.id}>{p.issuer_name} · {kind === '01' ? p.invoice_series : p.ticket_series}{p.environment === 'BETA' ? ' (prueba)' : ''}</option>)}
-            </Select>
-          )}
-          <Button variant="secondary" disabled={emit.isPending} onClick={() => setAsking(true)}><Send size={15} /> {test ? 'Emitir de prueba' : `Emitir ${kind === '01' ? 'factura' : 'boleta'}`}</Button>
+      {active && split.isPending && <p className="text-xs text-slate-500">Revisando de qué almacén salió cada producto…</p>}
+      {doubtful.length > 0 && (
+        <div className="mt-2 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800">
+          <p>No se sabe con certeza de qué almacén salió. Elige qué empresa lo emite:</p>
+          {doubtful.map((p) => <IssuerPicker key={p.line} part={p} name={name} value={chosen[p.line]} onChange={(v) => setChosen((c) => ({ ...c, [p.line]: v }))} />)}
         </div>
       )}
-      <Modal open={asking} title={test ? '¿Emitir un comprobante de prueba?' : `¿Emitir ${kind === '01' ? 'factura' : 'boleta'} electrónica?`} onClose={() => !emit.isPending && setAsking(false)}
-        footer={<><Button variant="secondary" disabled={emit.isPending} onClick={() => setAsking(false)}>Cancelar</Button><Button disabled={emit.isPending} onClick={() => emit.mutate()}>{emit.isPending ? 'Emitiendo…' : 'Sí, emitir'}</Button></>}>
-        <div className="space-y-2 text-sm">
-          <p>{point?.issuer_name} · serie {kind === '01' ? point?.invoice_series : point?.ticket_series} · cliente {sale.cus_name}.</p>
-          {test ? <p className="text-slate-600">Se envía al ambiente de pruebas de SUNAT con los datos de esta venta. No tiene valor legal.</p>
+      {orphan.length > 0 && (
+        <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800">
+          {orphan.map((p) => p.description).join(', ')}: salió de {[...new Set(orphan.flatMap((p) => p.warehouses))].join(' y ')}, que no tiene empresa asignada. {config}
+        </p>
+      )}
+      {groups.map((g) => {
+        const left = g.parts.filter((p) => !p.issued)
+        const test = g.environment === 'BETA'
+        return (
+          <div key={g.id} className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2">
+            <div className="min-w-0 flex-1 basis-48"><p className="text-xs font-semibold">{g.name}</p>
+              <p className="text-xs text-slate-500">{g.parts.map((p) => `${p.quantity} × ${p.description}`).join(' · ')}</p></div>
+            {g.environment === 'OFF' ? <span className="text-xs text-slate-500">Emisión apagada</span>
+              : !g.point ? <span className="text-xs text-slate-500">Falta su punto de emisión en {sale.store_name}. {config}</span>
+              : !test && left.length === 0 ? <span className="text-xs text-brand-700">Emitida</span>
+              : !test && paper ? <span className="text-xs text-slate-500">Ya tiene comprobante físico</span>
+              : <Button variant="secondary" disabled={emit.isPending} onClick={() => ask(g)}><Send size={15} /> {test ? 'Emitir de prueba' : `Emitir ${what}`} · {sum(g.parts)}</Button>}
+          </div>
+        )
+      })}
+      <Modal wide open={!!target} title={target?.environment === 'BETA' ? '¿Emitir un comprobante de prueba?' : `¿Emitir ${what} electrónica?`} onClose={() => !emit.isPending && setAsking(null)}
+        footer={<><Button variant="secondary" disabled={emit.isPending} onClick={() => setAsking(null)}>Cancelar</Button><Button type="submit" form="emit-form" disabled={emit.isPending}>{emit.isPending ? 'Emitiendo…' : 'Sí, emitir'}</Button></>}>
+        {target && fix && <form id="emit-form" className="space-y-3 text-sm" onSubmit={(e) => { e.preventDefault(); emit.mutate({ issuer: target.id, fix }) }}>
+          <ErrorBox error={emit.error} />
+          <p>{target.name} · serie {kind === '01' ? target.point?.invoice_series : target.point?.ticket_series} · <b>{money(issued / 100)}</b></p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field label={kind === '01' ? 'RUC *' : 'DNI'}><Input inputMode="numeric" required={kind === '01'} pattern={kind === '01' ? '[0-9]{11}' : '[0-9]{8}'} title={kind === '01' ? '11 dígitos' : '8 dígitos'}
+              maxLength={kind === '01' ? 11 : 8} value={fix.doc} onChange={(e) => setFix({ ...fix, doc: e.target.value.replace(/\D/g, '') })} /></Field>
+            <Field label={kind === '01' ? 'Razón social *' : 'Nombre del cliente *'} className="sm:col-span-2"><Input required maxLength={255} value={fix.name} onChange={(e) => setFix({ ...fix, name: e.target.value })} /></Field>
+            <Field label={kind === '01' ? 'Dirección *' : 'Dirección'} className="sm:col-span-3"><Input required={kind === '01'} maxLength={255} value={fix.address} onChange={(e) => setFix({ ...fix, address: e.target.value })} /></Field>
+          </div>
+          <fieldset className="space-y-2"><legend className="mb-1.5 text-xs font-medium text-slate-700">Productos</legend>
+            {target.parts.map((p) => (
+              <div key={`${p.line}-${p.quantity}`} className="flex flex-wrap items-center gap-2">
+                <span className="w-8 shrink-0 tabular-nums">{p.quantity} ×</span>
+                <textarea className="min-w-0 rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 flex-1 basis-52 max-sm:order-last max-sm:basis-full" rows={p.description.length > 60 ? 3 : 2} required maxLength={Math.max(500, p.description.length)} aria-label={`Descripción de ${p.description}`}
+                  value={fix.texts[p.line] ?? ''} onChange={(e) => setFix({ ...fix, texts: { ...fix.texts, [p.line]: e.target.value } })} />
+                <label className="ml-auto flex shrink-0 items-center gap-1.5">S/ <Input className="!w-28 text-right tabular-nums" required inputMode="decimal" pattern="[0-9]{1,6}([.][0-9]{1,2})?" title="Precio con hasta 2 decimales, por ejemplo 1250.50"
+                  aria-label={`Precio de ${p.description}`} value={fix.prices[p.line] ?? ''} onChange={(e) => setFix({ ...fix, prices: { ...fix.prices, [p.line]: e.target.value.replace(',', '.') } })} /></label>
+              </div>
+            ))}
+          </fieldset>
+          <p className="text-xs text-slate-500">Lo que corrijas sale solo en el comprobante: {sale.voucher_type === 'C' ? 'el contrato' : 'la venta'} no cambia.</p>
+          {repriced && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+            <p>{sale.voucher_type === 'C' ? 'En el contrato' : 'En la venta'} estos productos suman <b>{sum(target.parts)}</b> y el comprobante saldrá por <b>{money(issued / 100)}</b>. Debe decir el valor real de la operación; la deuda y las cuotas no cambian.</p>
+            <Field label="Motivo del cambio de precio *"><Input required minLength={3} maxLength={200} value={fix.reason} onChange={(e) => setFix({ ...fix, reason: e.target.value })} /></Field>
+          </div>}
+          {target.environment === 'BETA' ? <p className="text-slate-600">Se envía al ambiente de pruebas de SUNAT con los datos de esta venta. No tiene valor legal.</p>
             : <p className="text-slate-600">Se envía a SUNAT con la fecha de hoy y tiene valor legal.</p>}
-          {sale.voucher_type === 'C' && <p className="text-slate-600">Incluye solo los productos del contrato; la deuda refinanciada no entra.</p>}
-        </div>
+          {sale.voucher_type === 'C' && <p className="text-slate-600">La deuda refinanciada no entra.</p>}
+        </form>}
       </Modal>
-      {viewing && <EDocModal id={viewing} onClose={() => setViewing(null)} />}
+      {viewing && (viewing.source === 'UNIFY' ? <ExternalModal id={viewing.id} onClose={() => setViewing(null)} /> : <EDocModal id={viewing.id} onClose={() => setViewing(null)} />)}
     </section>
+  )
+}
+
+/** Elegir la empresa de un producto que pudo salir de almacenes de varias. */
+export function IssuerPicker({ part, name, value, onChange }: { part: SplitPart; name: (id: number) => string; value?: number; onChange: (id: number) => void }) {
+  return (
+    <label className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1 basis-40"><b>{part.quantity} × {part.description}</b>{part.warehouses.length > 0 && ` · ${part.warehouses.join(' o ')}`}</span>
+      <Select className="!w-auto max-w-full" value={value ?? ''} onChange={(e) => onChange(Number(e.target.value))}>
+        <option value="" disabled>— Elegir empresa —</option>{part.options.map((o) => <option key={o} value={o}>{name(o)}</option>)}
+      </Select></label>
   )
 }

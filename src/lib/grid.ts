@@ -23,6 +23,8 @@ export function loadPrefs(key: string, columns: ColRef[], defaults: GridPrefs): 
 }
 
 export const isPhone = () => window.matchMedia('(max-width: 639.98px)').matches
+/** En celulares y tabletas la fila se abre con un toque; con mouse, con doble clic. */
+export const opensOnTap = () => isPhone() || window.matchMedia('(pointer: coarse)').matches
 
 export function sortState(sort: string, key?: string): 'ascending' | 'descending' | undefined {
   if (!key) return undefined

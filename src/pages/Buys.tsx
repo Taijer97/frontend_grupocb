@@ -1,9 +1,9 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, Eye, FileSpreadsheet, Filter, FilterX, Plus, RefreshCw, Search } from 'lucide-react'
+import { Ban, FileSpreadsheet, Plus } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { FilterEditor, HeaderFilter } from '../components/ColumnFilter'
-import { ColumnsMenu, FilterChips, GridFooter, MobileSort, MoreMenu, SortIcon } from '../components/DataGrid'
+import { ClearFilters, ColumnsMenu, FilterChips, GridFooter, GridScroll, GridToolbar, MobileSort, MoreMenu, SortIcon } from '../components/DataGrid'
 import { Button, EmptyRow, ErrorBox, Field, Input, Modal, PageHeader, Select, SkeletonRows, useDebounced } from '../components/ui'
 import { api } from '../lib/api'
 import PendingDeletion from '../components/PendingDeletion'
@@ -12,7 +12,7 @@ import { useCurrencies, useLocations } from '../lib/catalog'
 import { isActive, specParams, type FilterSpec, type FilterValues } from '../lib/columnFilters'
 import { downloadFile } from '../lib/download'
 import { fmtDate, money, voucherLabel } from '../lib/format'
-import { defaultPrefs, isPhone, loadPrefs, sortState } from '../lib/grid'
+import { defaultPrefs, isPhone, loadPrefs, opensOnTap, sortState } from '../lib/grid'
 import { useStamped } from '../lib/registerProgress'
 import { toast } from '../lib/toast'
 import type { ApiList, ApiResponse, Buy, BuySummary } from '../lib/types'
@@ -127,6 +127,7 @@ export default function Buys() {
   const setFilter = (patch: FilterValues) => { setColFilters((f) => ({ ...f, ...patch })); setPage(1) }
   const clearCol = (key: string) => setFilter(Object.fromEntries(specParams(specs[key]).map((p) => [p, ''])))
   const clearFilters = () => { setSearch(''); setColFilters({}); setPage(1) }
+  const filtered = !!search || activeCols.length > 0
   const toggleSort = (key: string) => { setPrefs((p) => ({ ...p, sort: p.sort === key ? `-${key}` : key })); setPage(1) }
   const exportExcel = async () => {
     setExporting(true)
@@ -150,46 +151,27 @@ export default function Buys() {
     <>
       <PageHeader title="Compras" actions={can([UI.compras], 'add') && <Link to="/compras/nueva"><Button><Plus size={16} /> Nueva compra</Button></Link>} />
 
-      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="flex gap-2 lg:col-span-2">
-          <Button variant="secondary" className="shrink-0 px-2.5" onClick={() => list.refetch()} aria-label="Actualizar" title="Actualizar">
-            <RefreshCw size={16} className={list.isFetching ? 'animate-spin' : ''} />
-          </Button>
-          <div className="relative min-w-0 flex-1">
-            <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
-            <Input className="pl-9" placeholder="Proveedor, RUC, N° de comprobante o ID" value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
-          </div>
-        </div>
-        <Select className="max-sm:hidden" value={colFilters.state ?? ''} onChange={(e) => setFilter({ state: e.target.value })} aria-label="Estado">
+      <GridToolbar fetching={list.isFetching} onRefresh={() => list.refetch()} search={search} onSearch={(v) => { setSearch(v); setPage(1) }}
+        placeholder="Proveedor, RUC, N° de comprobante o ID" active={activeCols.length} onFilters={() => setFiltersOpen(true)}
+        columns={<ColumnsMenu columns={COLUMNS} prefs={prefs} setPrefs={setPrefs} defaults={DEFAULT_PREFS.cols} />}
+        more={<MoreMenu items={[{ label: exporting ? 'Exportando…' : 'Exportar a Excel', icon: <FileSpreadsheet size={15} />, onClick: exportExcel, disabled: exporting || !total }]} />}>
+        <Select value={colFilters.state ?? ''} onChange={(e) => setFilter({ state: e.target.value })} aria-label="Estado">
           <option value="">Todos los estados</option>
           {STATES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Select>
-        <Button variant="secondary" className="sm:hidden" onClick={() => setFiltersOpen(true)}>
-          <Filter size={15} /> Filtros
-          {activeCols.length > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white">{activeCols.length}</span>}
-        </Button>
-      </div>
+      </GridToolbar>
 
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <Button variant="secondary" className="max-sm:hidden" disabled={!selected} onClick={() => selected && open(selected)}><Eye size={15} /> Ver</Button>
-        {activeCols.length + (search ? 1 : 0) > 0 && (
-          <Button variant="ghost" onClick={clearFilters}><FilterX size={15} /> Limpiar filtros</Button>
-        )}
-        <span className="hidden text-xs text-slate-400 lg:inline">{selected ? 'Doble clic o Enter para ver la compra' : 'Elige una compra para verla'}</span>
-        <div className="ml-auto flex gap-2">
-          <ColumnsMenu columns={COLUMNS} prefs={prefs} setPrefs={setPrefs} defaults={DEFAULT_PREFS.cols} />
-          <MoreMenu items={[{ label: exporting ? 'Exportando…' : 'Exportar a Excel', icon: <FileSpreadsheet size={15} />, onClick: exportExcel, disabled: exporting || !total }]} />
-        </div>
+      <div className="flex flex-wrap items-center gap-x-3">
+        {/* El estado ya se ve en su selector, que en el celular no aparece */}
+        <FilterChips columns={activeCols.filter((c) => c.key !== 'state' || isPhone())} specs={specs} values={colFilters} onClear={clearCol} />
+        {filtered && <ClearFilters onClick={clearFilters} />}
       </div>
-
-      <FilterChips columns={activeCols} specs={specs} values={colFilters} onClear={clearCol} />
 
       <ErrorBox error={list.error} />
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-card">
-        <div className="overflow-x-auto sm:max-h-[calc(100dvh-19rem)] sm:overflow-y-auto">
-          <table className="rtable w-full text-[13px] outline-none" tabIndex={0} onKeyDown={onKey} aria-label="Compras">
-            <thead className="sticky top-0 z-[1] border-b border-slate-200 bg-slate-50 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+        <GridScroll>
+          <table className="rtable w-full text-[0.8125rem] outline-none" tabIndex={0} onKeyDown={onKey} aria-label="Compras">
+            <thead className="sticky top-0 z-[1] border-b border-slate-200 bg-slate-50 text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
               <tr>
                 {cols.map((c) => (
                   <th key={c.key} aria-label={c.label} aria-sort={sortState(prefs.sort, c.sort)}
@@ -211,8 +193,8 @@ export default function Buys() {
             <tbody className={list.isFetching ? 'opacity-60' : ''}>
               {rows.map((b) => (
                 <tr key={b.id}
-                  onClick={() => (isPhone() ? open(b.id) : setSelected(b.id))}
-                  onDoubleClick={() => open(b.id)}
+                  onClick={() => (opensOnTap() ? open(b.id) : setSelected(b.id))}
+                  onDoubleClick={() => open(b.id)} title="Doble clic para ver la compra"
                   aria-selected={selected === b.id}
                   className={`cursor-pointer border-t border-slate-100 select-none ${selected === b.id ? 'bg-brand-50 ring-1 ring-brand-500/40 ring-inset' : 'odd:bg-slate-50/40 hover:bg-slate-50'}`}>
                   {cols.map((col) => (
@@ -228,7 +210,7 @@ export default function Buys() {
               {list.isPending && <SkeletonRows cols={cols.length} />}
             </tbody>
           </table>
-        </div>
+        </GridScroll>
         <GridFooter page={page} take={prefs.take} total={total} onPage={setPage}
           onTake={(n) => { setPrefs((p) => ({ ...p, take: n })); setPage(1) }} />
       </div>
@@ -296,7 +278,7 @@ function BuyDetail({ id, onClose, onOpen }: { id: number; onClose: () => void; o
           </dl>
           <div className="overflow-x-auto rounded-md border border-slate-200">
             <table className="rtable w-full">
-              <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+              <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
                 <tr><th className="px-2 py-1.5">Producto</th><th className="px-2 py-1.5 text-right">Cant.</th>
                   <th className="px-2 py-1.5 text-right">Precio</th><th className="px-2 py-1.5 text-right">Total</th></tr>
               </thead>
@@ -308,7 +290,7 @@ function BuyDetail({ id, onClose, onOpen }: { id: number; onClose: () => void; o
                       {l.units.length > 0 && (
                         <div className="mt-1 flex flex-wrap gap-1">
                           {l.units.map((u) => (
-                            <span key={u.id} className={`rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] ${u.deleted ? 'line-through opacity-60' : ''}`}
+                            <span key={u.id} className={`rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[0.6875rem] ${u.deleted ? 'line-through opacity-60' : ''}`}
                               title={u.sold ? 'Vendida' : undefined}>
                               {Object.values(u.identifiers).join(' / ')}{u.sold && ' ✓'}
                             </span>

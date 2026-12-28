@@ -109,6 +109,7 @@ const PRINT_PATHS = [
   '/creditos/:id/no-adeudo',
   '/creditos/evaluacion/:id/hoja',
   '/emision/comprobantes/:id/imprimir',
+  '/emision/comprobantes/importado/:id/imprimir',
   '/gastos/reporte',
   '/cobranzas/procesar-pagos/reporte',
   '/prestamos/:id/recibo',
@@ -121,6 +122,7 @@ const PRINT_ROUTES = (
     <Route path="/creditos/:id/no-adeudo" element={<CreditNoDebtLetter />} />
     <Route path="/creditos/evaluacion/:id/hoja" element={<CreditEvaluationSheet />} />
     <Route path="/emision/comprobantes/:id/imprimir" element={<EDocPrint />} />
+    <Route path="/emision/comprobantes/importado/:id/imprimir" element={<EDocPrint external />} />
     <Route path="/gastos/reporte" element={<ExpenseReport />} />
     <Route path="/cobranzas/procesar-pagos/reporte" element={<ProcessPaymentsReport />} />
     <Route path="/prestamos/:id/recibo" element={<PLoanReceipt />} />

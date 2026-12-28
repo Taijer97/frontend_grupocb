@@ -1,7 +1,7 @@
 import {
-  ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, Columns3, MoreHorizontal, X,
+  ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, Columns3, Filter, FilterX, MoreHorizontal, RefreshCw, Search, X,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { describe, type FilterSpec, type FilterValues } from '../lib/columnFilters'
 import { PAGE_SIZES, sortState, type ColRef, type GridPrefs } from '../lib/grid'
 import { Button, Input, Select } from './ui'
@@ -31,6 +31,35 @@ function PageInput({ page, pages, onPage }: { page: number; pages: number; onPag
 }
 
 /** Pie como el del sistema anterior: registros por página, páginas y «Mostrando». */
+const offsetIn = (el: HTMLElement | null): number => (el ? el.offsetTop + offsetIn(el.offsetParent as HTMLElement | null) : 0)
+
+/**
+ * Zona con desplazamiento de una tabla: ocupa justo el alto que queda libre, para que su pie (el elemento que la sigue) se vea
+ * siempre. En el celular las filas son tarjetas y se desplaza la página.
+ */
+export function GridScroll({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const box = ref.current
+    const main = box?.closest('main')
+    if (!box || !main) return
+    const fit = () => {
+      if (!box.offsetParent) return // la pestaña está oculta
+      const foot = (box.nextElementSibling as HTMLElement | null)?.offsetHeight ?? 0
+      const free = main.clientHeight - (offsetIn(box) - offsetIn(main)) - foot - parseFloat(getComputedStyle(main).paddingBottom) - 2
+      box.style.setProperty('--fit', `${Math.max(160, Math.floor(free))}px`)
+    }
+    fit()
+    // Cambia con la ventana y con lo que aparezca encima de la tabla (filtros, avisos)
+    const watch = new ResizeObserver(fit)
+    watch.observe(main)
+    const page = box.parentElement?.parentElement
+    if (page) watch.observe(page)
+    return () => watch.disconnect()
+  }, [])
+  return <div ref={ref} className="overflow-x-auto sm:max-h-[var(--fit)] sm:overflow-y-auto">{children}</div>
+}
+
 export function GridFooter({ page, take, total, onPage, onTake }: {
   page: number; take: number; total: number; onPage: (p: number) => void; onTake: (n: number) => void
 }) {
@@ -173,3 +202,35 @@ export function MoreMenu({ items }: { items: { label: string; icon: ReactNode; o
     </Dropdown>
   )
 }
+
+/** Barra de las tablas en una sola fila: actualizar, buscar, el filtro principal (``children``), columnas y más. */
+export function GridToolbar({ fetching, onRefresh, search, onSearch, placeholder, children, active, onFilters, columns, more }: {
+  fetching: boolean; onRefresh: () => void; search: string; onSearch: (v: string) => void; placeholder: string; children: ReactNode
+  active: number; onFilters: () => void; columns: ReactNode; more: ReactNode
+}) {
+  return (
+    <div className="mb-2 flex flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-1 basis-72 gap-2">
+        <Button variant="secondary" className="shrink-0 px-2.5" onClick={onRefresh} aria-label="Actualizar" title="Actualizar">
+          <RefreshCw size={16} className={fetching ? 'animate-spin' : ''} />
+        </Button>
+        <div className="relative min-w-0 flex-1">
+          <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
+          <Input className="pl-9" placeholder={placeholder} value={search} onChange={(e) => onSearch(e.target.value)} />
+        </div>
+      </div>
+      <div className="max-sm:hidden sm:w-48">{children}</div>
+      <div className="flex gap-2 max-sm:w-full">
+        <Button variant="secondary" className="max-sm:flex-1 sm:hidden" onClick={onFilters}>
+          <Filter size={15} /> Filtros
+          {active > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white">{active}</span>}
+        </Button>
+        {columns}{more}
+      </div>
+    </div>
+  )
+}
+
+export const ClearFilters = ({ onClick }: { onClick: () => void }) => (
+  <button type="button" onClick={onClick} className="mb-2 inline-flex items-center gap-1 py-1 text-xs text-slate-500 hover:text-slate-800 max-sm:py-2"><FilterX size={13} /> Limpiar filtros</button>
+)
