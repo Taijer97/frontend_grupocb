@@ -20,7 +20,7 @@ export interface MenuGroup {
 /** Mismo menú que el Gnsis original (Ext JS). Los que no tienen `ready` muestran "En construcción". */
 export const MENU: MenuGroup[] = [
   { label: 'Inicio', icon: LayoutDashboard, items: [{ label: 'Inicio', path: '/', ready: true }] },
-  { label: 'Análisis', icon: BarChart3, items: [{ label: 'Análisis de ventas', path: '/analisis/ventas', ready: true, ui: [UI.ventas] }] },
+  { label: 'Análisis', icon: BarChart3, items: [{ label: 'Análisis de ventas', path: '/analisis/ventas', ready: true, ui: [UI.analisis] }] },
   {
     label: 'Catálogo',
     icon: Package,

@@ -5,7 +5,7 @@ import type { PermAction, User } from './types'
 export const UI = {
   categorias: 4, productos: 5, fabricantes: 7,
   compras: 9, stockCompras: 10, proveedores: 11, movimientos: 37,
-  ventas: 13, creditos: 14, contrato: 33, ventaBoleta: 31, ventaFactura: 32,
+  analisis: 65, ventas: 13, creditos: 14, contrato: 33, ventaBoleta: 31, ventaFactura: 32,
   docentes: 16, instituciones: 17,
   eliminados: 30, usuarios: 21, roles: 27, permisos: 29, convenios: 34,
   procesarPagos: 24, repPorCobrar: 23, periodos: 39,
