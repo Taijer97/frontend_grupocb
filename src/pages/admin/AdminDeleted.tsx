@@ -1,16 +1,17 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, X } from 'lucide-react'
 import { useState } from 'react'
+import Grid from '../../components/Grid'
 import RegisterProgress from '../../components/RegisterProgress'
-import { Button, EmptyRow, ErrorBox, Field, Input, Modal, PageHeader, Pager } from '../../components/ui'
+import { Button, ErrorBox, Field, Input, Modal, PageHeader } from '../../components/ui'
 import { api } from '../../lib/api'
 import { fmtDate, fmtDateTime, money } from '../../lib/format'
 import { UI, useCan } from '../../lib/permissions'
 import { useStamped } from '../../lib/registerProgress'
 import { toast } from '../../lib/toast'
+import { useGrid, type GridCol, type QuickFilter } from '../../lib/useGrid'
 import type { ApiList, DeletedRecord, DeletionRequest, DeletionStatus } from '../../lib/types'
 
-const PAGE_SIZE = 50
 const TABS = [
   { key: 'pending', label: 'Por aprobar' }, { key: 'history', label: 'Historial de solicitudes' }, { key: 'deleted', label: 'Eliminados' },
 ] as const
@@ -22,7 +23,7 @@ export default function AdminDeleted() {
   const [tab, setTab] = useState<Tab>('pending')
   const pending = useQuery({
     queryKey: ['admin', 'deletion-requests', 'PENDING', 1],
-    queryFn: () => api<ApiList<DeletionRequest>>('/admin/deletion-requests', { query: { status: 'PENDING', take: PAGE_SIZE } }),
+    queryFn: () => api<ApiList<DeletionRequest>>('/admin/deletion-requests', { query: { status: 'PENDING', take: 1 } }),
   })
   const count = pending.data?.total ?? 0
 
@@ -54,80 +55,55 @@ const STATUS_BADGE: Record<DeletionStatus, [string, string]> = {
   REJECTED: ['Rechazada', 'bg-slate-100 text-slate-700'],
 }
 
+const REQUEST_KINDS = [{ value: 'credit', label: 'Contratos' }, { value: 'ploan', label: 'Préstamos personales' }, { value: 'buy', label: 'Compras' }]
+
 function Requests({ status }: { status: 'PENDING' | 'DONE' }) {
   const can = useCan()
   const canDecide = can([UI.eliminados], 'delete')
-  const [kind, setKind] = useState<'all' | 'credit' | 'buy' | 'ploan'>('all')
-  const [page, setPage] = useState(1)
   const [deciding, setDeciding] = useState<{ req: DeletionRequest; action: 'approve' | 'reject' } | null>(null)
-  const list = useQuery({
-    queryKey: ['admin', 'deletion-requests', status, kind, page],
-    queryFn: () => api<ApiList<DeletionRequest>>('/admin/deletion-requests',
-      { query: { status, kind, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE } }),
-    placeholderData: keepPreviousData,
-  })
   const pendingTab = status === 'PENDING'
-  const cols = pendingTab ? (canDecide ? 7 : 6) : 8
+  const columns: GridCol<DeletionRequest>[] = [
+    ...(pendingTab ? [] : [{
+      key: 'state', label: 'Estado',
+      cell: (r: DeletionRequest) => <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGE[r.status][1]}`}>{STATUS_BADGE[r.status][0]}</span>,
+    }]),
+    { key: 'kind', label: 'Solicitud', cell: (r) => <span className="whitespace-nowrap">{ENTITY_LABEL[r.entity_type]}</span> },
+    { key: 'document', label: 'Documento', title: true, filter: { kind: 'text', param: 'document' }, cell: (r) => <div className="whitespace-nowrap"><div className="font-medium text-slate-800">{r.document}</div>{r.entity_date && <div className="text-xs text-slate-500">{fmtDate(r.entity_date)}</div>}</div> },
+    { key: 'party', label: 'Socio / proveedor', filter: { kind: 'text', param: 'party' }, cell: (r) => r.party || '—' },
+    { key: 'amount', label: 'Monto', align: 'right', filter: { kind: 'range', min: 'amount_min', max: 'amount_max' }, cell: (r) => <span className="whitespace-nowrap">{money(r.amount)}</span> },
+    { key: 'requested', label: 'Pedida por', filter: { kind: 'text', param: 'requested_by', placeholder: 'Nombre…' }, cell: (r) => <><div>{r.requested_by_name || '—'}</div><div className="text-xs whitespace-nowrap text-slate-500">{fmtDateTime(r.requested_at)}</div></> },
+    { key: 'reason', label: 'Motivo', filter: { kind: 'text', param: 'reason' }, cell: (r) => <span className="line-clamp-3 sm:max-w-40" title={r.reason}>{r.reason}</span> },
+    ...(pendingTab ? [] : [{
+      key: 'decided', label: 'Decisión', filter: { kind: 'dates' as const, from: 'decided_from', to: 'decided_to' },
+      cell: (r: DeletionRequest) => (
+        <div className="sm:max-w-40">
+          <div>{r.decided_by_name || '—'}</div><div className="text-xs whitespace-nowrap text-slate-500">{fmtDateTime(r.decided_at)}</div>
+          {r.decision_note && <div className="mt-0.5 line-clamp-2 text-slate-600" title={r.decision_note}>{r.decision_note}</div>}
+        </div>
+      ),
+    }]),
+    ...(pendingTab && canDecide ? [{
+      key: 'actions', label: '', action: true as const,
+      cell: (r: DeletionRequest) => (
+        <div className="flex justify-end gap-1.5">
+          <Button variant="secondary" onClick={() => setDeciding({ req: r, action: 'reject' })}><X size={15} /> Rechazar</Button>
+          <Button variant="danger" onClick={() => setDeciding({ req: r, action: 'approve' })}><Check size={15} /> Aprobar</Button>
+        </div>
+      ),
+    }] : []),
+  ]
+  const g = useGrid<DeletionRequest>({
+    id: pendingTab ? 'deletion-pending' : 'deletion-history', queryKey: ['admin', 'deletion-requests', 'list'], path: '/admin/deletion-requests', columns, extra: { status },
+    quick: [
+      { key: 'type', label: 'Tipo', filter: { kind: 'list', param: 'kind', options: REQUEST_KINDS, all: 'Todos los tipos' } },
+    ],
+  })
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-        <label htmlFor="req-kind" className="text-slate-500">Mostrar</label>
-        <select id="req-kind" value={kind} onChange={(e) => { setKind(e.target.value as typeof kind); setPage(1) }}
-          className="rounded-md border border-slate-300 bg-surface px-2 py-1 max-sm:h-10">
-          <option value="all">Todos</option><option value="credit">Contratos</option><option value="ploan">Préstamos personales</option><option value="buy">Compras</option>
-        </select>
-        {pendingTab && !canDecide && <span className="text-slate-500">Tu rol puede ver las solicitudes, pero no aprobarlas.</span>}
-      </div>
-      <ErrorBox error={list.error} />
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
-        <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
-            <tr>
-              {!pendingTab && <th className="px-3 py-2">Estado</th>}
-              <th className="px-3 py-2">Solicitud</th><th className="px-3 py-2">Documento</th>
-              <th className="px-3 py-2">Socio / proveedor</th><th className="px-3 py-2 text-right">Monto</th>
-              <th className="px-3 py-2">Pedida por</th><th className="px-3 py-2">Motivo</th>
-              {!pendingTab && <th className="px-3 py-2">Decisión</th>}
-              {pendingTab && canDecide && <th className="px-3 py-2 text-right">Acción</th>}
-            </tr>
-          </thead>
-          <tbody className={list.isFetching ? 'opacity-60' : ''}>
-            {list.data?.data.map((r) => (
-              <tr key={r.id} className="border-t border-slate-100 align-top hover:bg-slate-50">
-                {!pendingTab && (
-                  <td className="px-3 py-2"><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGE[r.status][1]}`}>{STATUS_BADGE[r.status][0]}</span></td>
-                )}
-                <td className="px-3 py-2 whitespace-nowrap">{ENTITY_LABEL[r.entity_type]}</td>
-                <td className="px-3 py-2 whitespace-nowrap"><div className="font-medium">{r.document}</div>
-                  {r.entity_date && <div className="text-xs text-slate-500">{fmtDate(r.entity_date)}</div>}</td>
-                <td className="px-3 py-2">{r.party || '—'}</td>
-                <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{money(r.amount)}</td>
-                <td className="px-3 py-2"><div>{r.requested_by_name || '—'}</div><div className="text-xs whitespace-nowrap text-slate-500">{fmtDateTime(r.requested_at)}</div></td>
-                <td className="max-w-72 px-3 py-2 text-slate-600"><span className="line-clamp-3" title={r.reason}>{r.reason}</span></td>
-                {!pendingTab && (
-                  <td className="max-w-72 px-3 py-2">
-                    <div>{r.decided_by_name || '—'}</div><div className="text-xs whitespace-nowrap text-slate-500">{fmtDateTime(r.decided_at)}</div>
-                    {r.decision_note && <div className="mt-0.5 line-clamp-2 text-slate-600" title={r.decision_note}>{r.decision_note}</div>}
-                  </td>
-                )}
-                {pendingTab && canDecide && (
-                  <td className="px-3 py-2">
-                    <div className="flex justify-end gap-1.5">
-                      <Button variant="secondary" onClick={() => setDeciding({ req: r, action: 'reject' })}><X size={15} /> Rechazar</Button>
-                      <Button variant="danger" onClick={() => setDeciding({ req: r, action: 'approve' })}><Check size={15} /> Aprobar</Button>
-                    </div>
-                  </td>
-                )}
-              </tr>
-            ))}
-            {list.data?.data.length === 0 && (
-              <EmptyRow cols={cols}>{pendingTab ? 'No hay solicitudes por aprobar.' : 'Todavía no se ha aprobado ni rechazado ninguna solicitud.'}</EmptyRow>
-            )}
-          </tbody>
-        </table>
-        <Pager page={page} total={list.data?.total ?? 0} pageSize={PAGE_SIZE} onPage={setPage} noun={['solicitud', 'solicitudes']} />
-      </div>
+      {pendingTab && !canDecide && <p className="mb-2 text-sm text-slate-500">Tu rol puede ver las solicitudes, pero no aprobarlas.</p>}
+      <Grid g={g} label={pendingTab ? 'Solicitudes por aprobar' : 'Historial de solicitudes'} noun={['solicitud', 'solicitudes']} placeholder="Documento, socio, proveedor o motivo"
+        empty={pendingTab ? 'No hay solicitudes por aprobar.' : 'Todavía no se ha aprobado ni rechazado ninguna solicitud.'} />
       {deciding && <DecisionDialog {...deciding} onClose={() => setDeciding(null)} />}
     </>
   )
@@ -192,57 +168,23 @@ function DecisionDialog({ req, action, onClose }: { req: DeletionRequest; action
   )
 }
 
-const KINDS = [
-  { key: 'all', label: 'Todos' }, { key: 'credit', label: 'Créditos' }, { key: 'sale', label: 'Ventas' }, { key: 'buy', label: 'Compras' },
-] as const
 const KIND_LABEL: Record<DeletedRecord['kind'], string> = { credit: 'Crédito', sale: 'Venta', buy: 'Compra' }
+const DELETED_COLUMNS: GridCol<DeletedRecord>[] = [
+  { key: 'kind', label: 'Tipo', cell: (r) => KIND_LABEL[r.kind] },
+  { key: 'document', label: 'Documento', title: true, cell: (r) => <span className="font-medium whitespace-nowrap text-slate-800">{r.document}</span> },
+  { key: 'date', label: 'Fecha', filter: { kind: 'dates', from: 'date_from', to: 'date_to' }, cell: (r) => <span className="whitespace-nowrap tabular-nums">{fmtDate(r.date)}</span> },
+  { key: 'party', label: 'Cliente / proveedor', filter: { kind: 'text', param: 'party' }, cell: (r) => r.party || '—' },
+  { key: 'amount', label: 'Monto', align: 'right', filter: { kind: 'range', min: 'amount_min', max: 'amount_max' }, cell: (r) => <span className="whitespace-nowrap">{money(r.amount)}</span> },
+  { key: 'by', label: 'Eliminado por', filter: { kind: 'text', param: 'by', placeholder: 'Nombre…' }, cell: (r) => r.by || '—' },
+  { key: 'at', label: 'Cuándo', filter: { kind: 'dates', from: 'at_from', to: 'at_to' }, cell: (r) => <span className="whitespace-nowrap tabular-nums">{fmtDateTime(r.at)}</span> },
+  { key: 'reason', label: 'Motivo / nota', sort: false, cell: (r) => <span className="line-clamp-2 sm:max-w-72" title={r.reason ?? ''}>{r.reason || '—'}</span> },
+]
+const DELETED_QUICK: QuickFilter[] = [
+  { key: 'type', label: 'Tipo', filter: { kind: 'list', param: 'kind', options: [{ value: 'credit', label: 'Créditos' }, { value: 'sale', label: 'Ventas' }, { value: 'buy', label: 'Compras' }], all: 'Todos los tipos' } },
+]
 
 /** Créditos y ventas eliminados y compras anuladas (incluye los del sistema anterior). */
 function Deleted() {
-  const [kind, setKind] = useState<(typeof KINDS)[number]['key']>('all')
-  const [page, setPage] = useState(1)
-  const list = useQuery({
-    queryKey: ['admin', 'deleted', kind, page],
-    queryFn: () => api<ApiList<DeletedRecord>>('/admin/deleted', { query: { kind, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE } }),
-    placeholderData: keepPreviousData,
-  })
-
-  return (
-    <>
-      <div className="mb-3 inline-flex rounded-lg border border-slate-200 bg-surface p-0.5 text-sm" role="tablist">
-        {KINDS.map((k) => (
-          <button key={k.key} role="tab" aria-selected={kind === k.key} onClick={() => { setKind(k.key); setPage(1) }}
-            className={`rounded-md px-3 py-1.5 ${kind === k.key ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{k.label}</button>
-        ))}
-      </div>
-      <ErrorBox error={list.error} />
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
-        <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
-            <tr>
-              <th className="px-3 py-2">Tipo</th><th className="px-3 py-2">Documento</th><th className="px-3 py-2">Fecha</th>
-              <th className="px-3 py-2">Cliente / proveedor</th><th className="px-3 py-2 text-right">Monto</th>
-              <th className="px-3 py-2">Eliminado por</th><th className="px-3 py-2">Cuándo</th><th className="px-3 py-2">Motivo / nota</th>
-            </tr>
-          </thead>
-          <tbody className={list.isFetching ? 'opacity-60' : ''}>
-            {list.data?.data.map((r) => (
-              <tr key={`${r.kind}-${r.id}`} className="border-t border-slate-100 align-top hover:bg-slate-50">
-                <td className="px-3 py-2">{KIND_LABEL[r.kind]}</td>
-                <td className="px-3 py-2 font-medium whitespace-nowrap">{r.document}</td>
-                <td className="px-3 py-2 whitespace-nowrap">{fmtDate(r.date)}</td>
-                <td className="px-3 py-2">{r.party || '—'}</td>
-                <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{money(r.amount)}</td>
-                <td className="px-3 py-2">{r.by || '—'}</td>
-                <td className="px-3 py-2 whitespace-nowrap">{fmtDateTime(r.at)}</td>
-                <td className="max-w-72 px-3 py-2 text-slate-600"><span className="line-clamp-2" title={r.reason ?? ''}>{r.reason || '—'}</span></td>
-              </tr>
-            ))}
-            {list.data?.data.length === 0 && <EmptyRow cols={8}>No hay registros eliminados.</EmptyRow>}
-          </tbody>
-        </table>
-        <Pager page={page} total={list.data?.total ?? 0} pageSize={PAGE_SIZE} onPage={setPage} noun={['registro', 'registros']} />
-      </div>
-    </>
-  )
+  const g = useGrid<DeletedRecord>({ id: 'deleted', queryKey: ['admin', 'deleted'], path: '/admin/deleted', columns: DELETED_COLUMNS, quick: DELETED_QUICK, sort: '-at', period: 'at' })
+  return <Grid g={g} label="Registros eliminados" noun={['registro', 'registros']} placeholder="Documento, cliente, proveedor o motivo" rowKey={(r) => `${r.kind}-${r.id}`} empty="No hay registros eliminados." />
 }

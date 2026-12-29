@@ -59,6 +59,8 @@ import Teachers from './pages/Teachers'
 import Transfers from './pages/Transfers'
 import PLoans from './pages/PLoans'
 import PLoanPayments from './pages/PLoanPayments'
+import PLoanDebt from './pages/PLoanDebt'
+import PLoanMassDeferral from './pages/PLoanMassDeferral'
 import NewPLoan from './pages/NewPLoan'
 import PLoanReceipt from './pages/PLoanReceipt'
 import Warehouses from './pages/Warehouses'
@@ -176,6 +178,8 @@ const PAGES = (
     <Route path="bd/instituciones" element={<Workcenters />} />
     <Route path="prestamos" element={<PLoans />} />
     <Route path="prestamos/pagos" element={<PLoanPayments />} />
+    <Route path="prestamos/deuda" element={<PLoanDebt />} />
+    <Route path="prestamos/aplazamiento" element={<PLoanMassDeferral />} />
     <Route path="prestamos/nuevo" element={<NewPLoan />} />
     <Route path="prestamos/procesar" element={<ProcessPayments key="loan" mode="loan" />} />
     <Route path="perfil" element={<Profile />} />

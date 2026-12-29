@@ -96,7 +96,8 @@ export const MENU: MenuGroup[] = [
       { label: 'Nuevo préstamo', path: '/prestamos/nuevo', ready: true, ui: [UI.prestamos], action: 'add' },
       { label: 'Procesar pagos', path: '/prestamos/procesar', ready: true, ui: [UI.prestamosPagos] },
       { label: 'Gestión de pagos', path: '/prestamos/pagos', ready: true, ui: [UI.prestamosPagos] },
-      { label: 'Reestructuración de deuda', path: '/prestamos/reestructuracion', ui: [UI.reestructuracion] },
+      { label: 'Gestionar deuda', path: '/prestamos/deuda', ready: true, ui: [UI.prestamosDeuda] },
+      { label: 'Aplazamiento masivo', path: '/prestamos/aplazamiento', ready: true, ui: [UI.prestamosAplazamiento] },
     ],
   },
   {

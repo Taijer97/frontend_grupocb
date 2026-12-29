@@ -26,7 +26,7 @@ export function FilterEditor({ spec, values, onChange, autoFocus }: {
   if (spec.kind === 'list') {
     return (
       <Select autoFocus={autoFocus} value={v(spec.param)} onChange={(e) => onChange({ [spec.param]: e.target.value })}>
-        <option value="">Todos</option>
+        <option value="">{spec.all ?? 'Todos'}</option>
         {spec.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </Select>
     )

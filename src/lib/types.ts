@@ -214,6 +214,8 @@ export interface TransferSummary {
   add_by: string | null
   items?: number
   units?: number
+  /** «2 × LAPTOP»; en la lista, solo los primeros. */
+  products?: string[]
 }
 
 export interface Transfer extends TransferSummary {
@@ -737,7 +739,7 @@ export interface AdminUserInput {
 }
 
 export interface Role { id: number; name: string; users: number; is_admin: boolean; assignable: boolean }
-export interface Screen { id: number; parent_id: number | null; name: string; position: number }
+export interface Screen { id: number; parent_id: number | null; name: string; position: number; own_row?: string | null }
 export interface PermRow { ui_id: number; view: boolean; add: boolean; edit: boolean; delete: boolean }
 
 export interface AgreementAdmin {

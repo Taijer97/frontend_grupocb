@@ -101,7 +101,7 @@ export function MobileSort({ columns, sort, onSort }: {
       <div className="mb-1 text-xs font-medium text-slate-700">Ordenar por</div>
       <div className="flex gap-2">
         <Select value={key} aria-label="Ordenar por" onChange={(e) => onSort(desc ? `-${e.target.value}` : e.target.value)}>
-          {!key && <option value="">Lo más reciente</option>}
+          {!key && <option value="">Orden habitual</option>}
           {columns.filter((c) => c.sort).map((c) => <option key={c.key} value={c.sort}>{c.label}</option>)}
         </Select>
         <Button type="button" variant="secondary" disabled={!key} onClick={() => onSort(desc ? key : `-${key}`)}
@@ -203,10 +203,10 @@ export function MoreMenu({ items }: { items: { label: string; icon: ReactNode; o
   )
 }
 
-/** Barra de las tablas en una sola fila: actualizar, buscar, el filtro principal (``children``), columnas y más. */
+/** Barra de las tablas en una sola fila: actualizar, buscar, los selectores (``children``), columnas y más. */
 export function GridToolbar({ fetching, onRefresh, search, onSearch, placeholder, children, active, onFilters, columns, more }: {
-  fetching: boolean; onRefresh: () => void; search: string; onSearch: (v: string) => void; placeholder: string; children: ReactNode
-  active: number; onFilters: () => void; columns: ReactNode; more: ReactNode
+  fetching: boolean; onRefresh: () => void; search: string; onSearch: (v: string) => void; placeholder: string; children?: ReactNode
+  active: number; onFilters: () => void; columns: ReactNode; more?: ReactNode
 }) {
   return (
     <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -219,7 +219,7 @@ export function GridToolbar({ fetching, onRefresh, search, onSearch, placeholder
           <Input className="pl-9" placeholder={placeholder} value={search} onChange={(e) => onSearch(e.target.value)} />
         </div>
       </div>
-      <div className="max-sm:hidden sm:w-48">{children}</div>
+      {children}
       <div className="flex gap-2 max-sm:w-full">
         <Button variant="secondary" className="max-sm:flex-1 sm:hidden" onClick={onFilters}>
           <Filter size={15} /> Filtros

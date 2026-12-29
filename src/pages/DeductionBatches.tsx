@@ -1,9 +1,9 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileSpreadsheet, FileText, Lock, LockOpen, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import RegisterProgress from '../components/RegisterProgress'
-import { Button, ConfirmDialog, countActive, EmptyRow, ErrorBox, Field, Input, Modal, MoreFilters, PageHeader, Pager, Select, SkeletonRows } from '../components/ui'
+import { Button, ConfirmDialog, EmptyRow, ErrorBox, Field, Input, Modal, PageHeader, Select, SkeletonRows } from '../components/ui'
 import { api } from '../lib/api'
 import { useAgreements, usePaymentMethods } from '../lib/catalog'
 import { downloadFile } from '../lib/download'
@@ -12,9 +12,10 @@ import { useStamped } from '../lib/registerProgress'
 import { toast } from '../lib/toast'
 import type { ApiList, ApiResponse, DeductionBatch, DeductionLine } from '../lib/types'
 import { UI, useCan } from '../lib/permissions'
+import Grid from '../components/Grid'
+import { useGrid, type GridCol } from '../lib/useGrid'
 
 const SLOW = 'Sigue en proceso; con muchos socios puede tardar.'
-const PAGE_SIZE = 25
 const NOW = new Date()
 const period = (b: { year: number; month: number }) => `${MONTHS[b.month - 1]} ${b.year}`
 
@@ -26,84 +27,54 @@ async function download(b: DeductionBatch, kind: 'txt' | 'xlsx') {
   }
 }
 
+const range = (key: string) => ({ kind: 'range' as const, min: `${key}_min`, max: `${key}_max` })
+const COLUMNS: GridCol<DeductionBatch>[] = [
+  { key: 'period', label: 'Periodo', title: true, filter: { kind: 'list', param: 'month', options: MONTHS.map((m, i) => ({ value: String(i + 1), label: m })) }, cell: (b) => <span className="font-medium whitespace-nowrap text-slate-800">{period(b)}</span> },
+  { key: 'agreement', label: 'Convenio', cell: (b) => <><div>{b.agreement}</div><div className="text-xs text-slate-500">{b.agreement_name}</div></> },
+  { key: 'paymentmethod', label: 'Forma de pago', cell: (b) => <span className="text-xs">{b.paymentmethod}</span> },
+  { key: 'credit_amount', label: 'Créditos', align: 'right', filter: range('credit_amount'), cell: (b) => <div className="whitespace-nowrap"><div>{money(b.credit_amount)}</div><div className="text-xs text-slate-500">{b.credit_customer_count.toLocaleString('es-PE')} cuotas</div></div> },
+  {
+    key: 'loan_amount', label: 'Préstamos', align: 'right', filter: range('loan_amount'),
+    cell: (b) => (b.includes_loan_deductions
+      ? <div className="whitespace-nowrap"><div>{money(b.loan_amount)}</div><div className="text-xs text-slate-500">{b.loan_customer_count.toLocaleString('es-PE')} cuotas</div></div>
+      : <span className="text-xs text-slate-400">No incluye</span>),
+  },
+  { key: 'total_amount', label: 'Total', align: 'right', filter: range('total_amount'), cell: (b) => <div className="whitespace-nowrap"><div className="font-semibold">{money(b.total_amount)}</div><div className="text-xs text-slate-500">{b.total_customer_count.toLocaleString('es-PE')} cuotas</div></div> },
+  { key: 'state', label: 'Estado', cell: (b) => <StateBadge closed={b.closed} /> },
+  {
+    key: 'actions', label: '', action: true,
+    cell: (b) => (
+      <div className="flex justify-end whitespace-nowrap">
+        <Button variant="ghost" className="h-8 px-2" title="Descargar TXT" onClick={() => download(b, 'txt')}><FileText size={15} /> TXT</Button>
+        <Button variant="ghost" className="h-8 px-2" title="Descargar Excel" onClick={() => download(b, 'xlsx')}><FileSpreadsheet size={15} /> Excel</Button>
+      </div>
+    ),
+  },
+]
+const YEARS = Array.from({ length: 10 }, (_, i) => String(NOW.getFullYear() + 1 - i)).map((y) => ({ value: y, label: y }))
+
 export default function DeductionBatches() {
   const can = useCan()
   const qc = useQueryClient()
   const agreements = useAgreements()
   const [params, setParams] = useSearchParams()
-  const [year, setYear] = useState('')
-  const [agreementId, setAgreementId] = useState('')
-  const [state, setState] = useState('')
-  const [page, setPage] = useState(1)
   const [creating, setCreating] = useState(false)
   const viewing = params.get('ver') ? Number(params.get('ver')) : null
-
-  const list = useQuery({
-    queryKey: ['deduction-batches', { year, agreementId, state, page }],
-    queryFn: () => api<ApiList<DeductionBatch>>('/deduction-batches', {
-      query: { year, agreement_id: agreementId, closed: state === '' ? undefined : state === 'closed', page, take: PAGE_SIZE },
-    }),
-    placeholderData: keepPreviousData,
+  const g = useGrid<DeductionBatch>({
+    id: 'deduction-batches', queryKey: ['deduction-batches'], path: '/deduction-batches', columns: COLUMNS, sort: '-period',
+    quick: [
+      { key: 'year', label: 'Año', filter: { kind: 'list', param: 'year', options: YEARS, all: 'Todos los años' } },
+      { key: 'agreement_id', label: 'Convenio', filter: { kind: 'list', param: 'agreement_id', options: (agreements.data ?? []).map((a) => ({ value: String(a.id), label: `${a.shortname} — ${a.name}` })), all: 'Todos los convenios' } },
+      { key: 'closed', label: 'Estado', filter: { kind: 'list', param: 'closed', options: [{ value: 'false', label: 'Abiertos' }, { value: 'true', label: 'Cerrados' }], all: 'Abiertos y cerrados' } },
+    ],
   })
-  const reset = <T,>(fn: (v: T) => void) => (v: T) => { fn(v); setPage(1) }
 
   return (
     <>
       <PageHeader title="Generar Planillas" subtitle="Planilla de descuento mensual por convenio: cuotas de créditos y de préstamos personales que se piden descontar a la entidad."
         actions={can([UI.periodos], 'add') && <Button data-tour="planilla-nueva" onClick={() => setCreating(true)}><Plus size={16} /> Generar planilla</Button>} />
-
-      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3 lg:w-2/3">
-        <MoreFilters active={countActive(year, agreementId, state)}>
-          <Select value={year} onChange={(e) => reset(setYear)(e.target.value)} aria-label="Año">
-            <option value="">Todos los años</option>
-            {Array.from({ length: 10 }, (_, i) => NOW.getFullYear() + 1 - i).map((y) => <option key={y} value={y}>{y}</option>)}
-          </Select>
-          <Select value={agreementId} onChange={(e) => reset(setAgreementId)(e.target.value)} aria-label="Convenio">
-            <option value="">Todos los convenios</option>
-            {agreements.data?.map((a) => <option key={a.id} value={a.id}>{a.shortname} — {a.name}</option>)}
-          </Select>
-          <Select value={state} onChange={(e) => reset(setState)(e.target.value)} aria-label="Estado">
-            <option value="">Abiertos y cerrados</option>
-            <option value="open">Abiertos</option>
-            <option value="closed">Cerrados</option>
-          </Select>
-        </MoreFilters>
-      </div>
-
-      <ErrorBox error={list.error} />
-      <div data-tour="planilla-lista" className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
-        <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
-            <tr>
-              <th className="px-3 py-2">Periodo</th><th className="px-3 py-2">Convenio</th><th className="px-3 py-2">Forma de pago</th>
-              <th className="px-3 py-2 text-right">Créditos</th><th className="px-3 py-2 text-right">Préstamos</th><th className="px-3 py-2 text-right">Total</th>
-              <th className="px-3 py-2">Estado</th><th className="px-3 py-2 text-right">Archivos</th>
-            </tr>
-          </thead>
-          <tbody className={list.isFetching ? 'opacity-60' : ''}>
-            {list.data?.data.map((b) => (
-              <tr key={b.id} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50" onClick={() => setParams({ ver: String(b.id) })}>
-                <td className="px-3 py-2 font-medium whitespace-nowrap">{period(b)}</td>
-                <td className="px-3 py-2"><div>{b.agreement}</div><div className="text-xs text-slate-500">{b.agreement_name}</div></td>
-                <td className="px-3 py-2 text-xs">{b.paymentmethod}</td>
-                <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap"><div>{money(b.credit_amount)}</div><div className="text-xs text-slate-500">{b.credit_customer_count.toLocaleString('es-PE')} cuotas</div></td>
-                <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{b.includes_loan_deductions
-                  ? <><div>{money(b.loan_amount)}</div><div className="text-xs text-slate-500">{b.loan_customer_count.toLocaleString('es-PE')} cuotas</div></>
-                  : <span className="text-xs text-slate-400">No incluye</span>}</td>
-                <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap"><div className="font-semibold">{money(b.total_amount)}</div><div className="text-xs text-slate-500">{b.total_customer_count.toLocaleString('es-PE')} cuotas</div></td>
-                <td className="px-3 py-2"><StateBadge closed={b.closed} /></td>
-                <td className="px-3 py-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                  <Button variant="ghost" className="h-8 px-2" title="Descargar TXT" onClick={() => download(b, 'txt')}><FileText size={15} /> TXT</Button>
-                  <Button variant="ghost" className="h-8 px-2" title="Descargar Excel" onClick={() => download(b, 'xlsx')}><FileSpreadsheet size={15} /> Excel</Button>
-                </td>
-              </tr>
-            ))}
-            {list.data?.data.length === 0 && <EmptyRow cols={8} action={can([UI.periodos], 'add') && <Button variant="secondary" onClick={() => setCreating(true)}><Plus size={15} /> Generar planilla</Button>}>No hay periodos con esos filtros.</EmptyRow>}
-            {list.isPending && <SkeletonRows cols={8} />}
-          </tbody>
-        </table>
-        <Pager page={page} total={list.data?.total ?? 0} pageSize={PAGE_SIZE} onPage={setPage} noun={['periodo', 'periodos']} />
-      </div>
+      <Grid g={g} label="Planillas de descuento" noun={['periodo', 'periodos']} placeholder="Convenio" onOpen={(b) => setParams({ ver: String(b.id) })} openHint="Ver la planilla" tour="planilla-lista"
+        empty="Todavía no hay planillas." emptyAction={can([UI.periodos], 'add') && <Button variant="secondary" onClick={() => setCreating(true)}><Plus size={15} /> Generar planilla</Button>} />
 
       {creating && <CreateModal onClose={() => setCreating(false)} onCreated={(b) => {
         setCreating(false)

@@ -1,28 +1,42 @@
 import { useQuery } from '@tanstack/react-query'
-import { Ban, Coins, FileText, Plus, Search, Send, Tags } from 'lucide-react'
+import { Ban, Coins, FileText, Plus, Send, Tags } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import RegisterProgress from '../components/RegisterProgress'
-import { Button, EmptyRow, ErrorBox, Field, Input, Modal, PageHeader, Pager, Select, SkeletonRows, useDebounced } from '../components/ui'
+import { Button, ErrorBox, Field, Input, Modal, PageHeader, Select } from '../components/ui'
 import { useLeaveTab } from '../lib/tabs'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useStores } from '../lib/catalog'
-import {
+import { 
   monthBounds, monthRange, PAY_METHODS, useExpenseCategories, useExpensesChanged, usePettyCash, VOUCHER_TYPES, voucherText,
   type Expense, type ExpenseList, type PayMethod, type VoucherType,
-} from '../lib/expenses'
+ } from '../lib/expenses'
 import { fmtDate, fmtDateTime, money, MONTHS } from '../lib/format'
 import { UI, useCan } from '../lib/permissions'
 import { useStamped } from '../lib/registerProgress'
 import type { ApiResponse } from '../lib/types'
+import Grid from '../components/Grid'
+import { useGrid, type GridCol } from '../lib/useGrid'
 
 /*
  * Gastos › Gastos de oficina: lo que gasta cada sede (útiles, servicios, limpieza, movilidad…).
  * Cada usuario ve y registra los de su tienda; el administrador ve todas. Un gasto no se borra: se anula con motivo.
  */
 
-const TAKE = 50
+const COLUMNS: GridCol<Expense>[] = [
+  {
+    key: 'description', label: 'Descripción', title: true, filter: { kind: 'text', param: 'description' },
+    cell: (r) => <span className="font-medium">{r.description}{r.voided && <span className="ml-2 rounded bg-rose-50 px-1.5 text-[0.6875rem] font-medium text-rose-700">Anulado</span>}{r.mode === 'CAJA' && <span className="ml-2 rounded bg-brand-50 px-1.5 text-[0.6875rem] font-medium whitespace-nowrap text-brand-700">Caja chica</span>}</span>,
+  },
+  { key: 'date', label: 'Fecha', cell: (r) => <span className="whitespace-nowrap tabular-nums">{fmtDate(r.date)}</span> },
+  { key: 'store', label: 'Sede', cell: (r) => r.store_name },
+  { key: 'category', label: 'Categoría', cell: (r) => r.category },
+  { key: 'voucher', label: 'Comprobante', filter: { kind: 'text', param: 'voucher', placeholder: 'Número…' }, cell: (r) => <span className="whitespace-nowrap">{voucherText(r)}</span> },
+  { key: 'payee', label: 'Pagado a', filter: { kind: 'text', param: 'payee' }, cell: (r) => r.payee ?? '—' },
+  { key: 'add_by', label: 'Registrado por', hidden: true, filter: { kind: 'text', param: 'add_by' }, cell: (r) => r.add_by ?? '—' },
+  { key: 'amount', label: 'Monto', align: 'right', filter: { kind: 'range', min: 'amount_min', max: 'amount_max' }, cell: (r) => <span className={`font-semibold whitespace-nowrap ${r.voided ? 'line-through' : ''}`}>{money(r.amount)}</span> },
+]
 
 export default function Expenses({ startNew = false }: { startNew?: boolean }) {
   const can = useCan()
@@ -40,9 +54,6 @@ export default function Expenses({ startNew = false }: { startNew?: boolean }) {
   const cat = sp.get('categoria') ?? ''
   const mode = sp.get('forma') ?? ''
   const voided = sp.get('anulados') === '1'
-  const [text, setText] = useState(sp.get('q') ?? '')
-  const q = useDebounced(text, 350)
-  const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<Expense | 'new' | null>(startNew ? 'new' : null)
   const [voiding, setVoiding] = useState<Expense | null>(null)
 
@@ -51,19 +62,12 @@ export default function Expenses({ startNew = false }: { startNew?: boolean }) {
     if (v) n.set(k, v)
     else n.delete(k)
     setSp(n, { replace: true })
-    setPage(1)
   }
-  // Solo al cambiar la búsqueda: volver a esta pestaña no debe regresar a la primera página
-  const [lastQ, setLastQ] = useState(q)
-  if (q !== lastQ) { setLastQ(q); setPage(1) }
-
-  const params = { date_from: from, date_to: to, store_id: store, category_id: cat, mode, q, voided: voided ? 'true' : 'false', page, take: TAKE }
-  const list = useQuery({
-    queryKey: ['expenses', params],
-    queryFn: () => api<ExpenseList>('/expenses', { query: params }),
-    placeholderData: (prev) => prev,
+  const g = useGrid<Expense, ExpenseList>({
+    id: 'expenses', queryKey: ['expenses'], path: '/expenses', columns: COLUMNS, sort: '-date',
+    extra: { date_from: from, date_to: to, store_id: store, category_id: cat, mode, voided },
   })
-  const rows = list.data?.data ?? []
+  const { list, rows } = g
   // El reporte se abre con el mes y los filtros elegidos aquí (no usa la búsqueda ni los anulados)
   const report = new URLSearchParams({ mes: String(month), anio: String(year), tienda: store, categoria: cat, forma: mode })
 
@@ -109,12 +113,6 @@ export default function Expenses({ startNew = false }: { startNew?: boolean }) {
             <option value="">Todas</option><option value="REEMBOLSO">Por reembolso</option><option value="CAJA">Caja chica</option>
           </Select>
         </Field>
-        <Field label="Buscar" className="col-span-2 sm:w-64">
-          <div className="relative">
-            <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-slate-400" />
-            <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Descripción, proveedor, comprobante…" className="pl-8" />
-          </div>
-        </Field>
         <label className="col-span-2 flex h-10 items-center gap-2 text-sm text-slate-600 sm:h-9">
           <input type="checkbox" checked={voided} onChange={(e) => set('anulados', e.target.checked ? '1' : '')} /> Ver anulados
         </label>
@@ -128,35 +126,9 @@ export default function Expenses({ startNew = false }: { startNew?: boolean }) {
         <Link to={`/gastos/reporte?${report}`} className="ml-auto self-center max-sm:w-full"><Button variant="secondary" className="max-sm:w-full"><FileText size={15} /> Ver reporte</Button></Link>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-card">
-        <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
-            <tr>
-              <th className="px-3 py-2">Descripción</th><th className="px-3 py-2">Fecha</th><th className="px-3 py-2">Sede</th>
-              <th className="px-3 py-2">Categoría</th><th className="px-3 py-2">Comprobante</th><th className="px-3 py-2">Pagado a</th>
-              <th className="px-3 py-2 text-right">Monto</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.isPending ? <SkeletonRows cols={7} /> : rows.length === 0 ? (
-              <EmptyRow cols={7} action={can([UI.gastos], 'add') && !voided ? <Button variant="secondary" onClick={() => setEditing('new')}><Plus size={15} /> Registrar gasto</Button> : undefined}>
-                {voided ? `No hay gastos anulados en ${period}.` : `No hay gastos en ${period}.`}
-              </EmptyRow>
-            ) : rows.map((r) => (
-              <tr key={r.id} onClick={() => setEditing(r)} className={`cursor-pointer border-t border-slate-100 hover:bg-slate-50 ${r.voided ? 'text-slate-400' : ''}`}>
-                <td className="px-3 py-2 font-medium max-sm:col-span-2">{r.description}{r.voided && <span className="ml-2 rounded bg-rose-50 px-1.5 text-[0.6875rem] font-medium text-rose-700">Anulado</span>}{r.mode === 'CAJA' && <span className="ml-2 rounded bg-brand-50 px-1.5 text-[0.6875rem] font-medium whitespace-nowrap text-brand-700">Caja chica</span>}</td>
-                <td className="px-3 py-2 whitespace-nowrap tabular-nums">{fmtDate(r.date)}</td>
-                <td className="px-3 py-2">{r.store_name}</td>
-                <td className="px-3 py-2">{r.category}</td>
-                <td className="px-3 py-2 whitespace-nowrap">{voucherText(r)}</td>
-                <td className="px-3 py-2">{r.payee ?? '—'}</td>
-                <td className={`px-3 py-2 text-right font-semibold whitespace-nowrap tabular-nums ${r.voided ? 'line-through' : ''}`}>{money(r.amount)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {(list.data?.total ?? 0) > TAKE && <Pager page={page} total={list.data!.total} pageSize={TAKE} onPage={setPage} noun={['gasto', 'gastos']} />}
-      </div>
+      <Grid g={g} label="Gastos de oficina" noun={['gasto', 'gastos']} placeholder="Descripción, proveedor o comprobante" onOpen={setEditing} openHint="Ver el gasto"
+        rowClass={(r) => (r.voided ? 'text-slate-400' : '')} empty={voided ? `No hay gastos anulados en ${period}.` : `No hay gastos en ${period}.`}
+        emptyAction={can([UI.gastos], 'add') && !voided ? <Button variant="secondary" onClick={() => setEditing('new')}><Plus size={15} /> Registrar gasto</Button> : undefined} />
 
       {editing && (
         <ExpenseForm expense={editing === 'new' ? null : editing}

@@ -1,7 +1,7 @@
 import { tokenStore } from './api'
 
 /** Descarga un archivo de la API con el token de sesión (un enlace simple no envía la autorización). */
-export async function downloadFile(path: string, query: Record<string, string | number | null | undefined> = {}, body?: unknown) {
+export async function downloadFile(path: string, query: Record<string, string | number | boolean | null | undefined> = {}, body?: unknown) {
   const params = new URLSearchParams()
   for (const [k, v] of Object.entries(query)) if (v !== '' && v != null) params.set(k, String(v))
   const qs = params.toString()

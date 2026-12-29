@@ -1,5 +1,6 @@
 import { Compass, ListChecks, ArrowLeft, ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, Lock, LogOut, Menu as MenuIcon, Moon, PartyPopper, Search, Sun, UserRound, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, NavLink, useNavigate, type Location, type NavigationType } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { actionFor, MENU, screensFor, titleFor, type MenuGroup } from '../lib/menu'
@@ -129,6 +130,9 @@ export default function Layout({ location, nav, routes }: { location: Location; 
     .filter((g) => g.items.length > 0)
   const isOpen = (g: MenuGroup) => toggled[g.label] ?? g.label === current
   const narrow = rail && !mobileOpen
+  const [flyout, setFlyout] = useState<{ label: string; anchor: HTMLElement; keyboard: boolean } | null>(null) // menú contraído: grupo desplegado al costado
+  const closeFlyout = useCallback(() => setFlyout(null), [])
+  useEffect(closeFlyout, [pathname, narrow, closeFlyout])
   const crumbGroup = current && current !== 'Inicio' ? current : undefined
   const crumbPage = titleFor(pathname)
   const navigate = useNavigate()
@@ -164,12 +168,27 @@ export default function Layout({ location, nav, routes }: { location: Location; 
                 </NavLink>
               )
             }
-            if (narrow) {
-              const first = group.items.find((i) => i.ready) ?? group.items[0]
-              return (
-                <NavLink key={group.label} to={first.path} title={group.label} className={() => topCls(active, true)}>
-                  <Icon size={18} className="shrink-0" />
+            const items = group.items.map((item) => (
+              <div key={item.path} className="group/item relative">
+                <NavLink to={item.path} end onClick={closeFlyout} className={({ isActive }) => `${subCls(isActive)} pr-7 max-md:py-2.5 max-md:pr-10`}>
+                  <span className="flex-1 truncate">{item.label}</span>
+                  {!item.ready && <span className="rounded bg-slate-100 px-1.5 py-px text-[0.625rem] font-medium text-slate-500">Pronto</span>}
+                  {item.ready && noteFor(item.path) !== undefined && <span className="shrink-0 rounded bg-amber-50 px-1.5 py-px text-[0.625rem] font-medium text-amber-700">En desarrollo</span>}
                 </NavLink>
+                {item.ready && <PinButton path={item.path} className="absolute top-1/2 right-1 -translate-y-1/2 max-md:right-0" />}
+              </div>
+            ))
+            if (narrow) {
+              const shown = flyout?.label === group.label
+              return (
+                <div key={group.label}>
+                  <button type="button" title={shown ? undefined : group.label} aria-label={group.label} aria-expanded={shown}
+                    className={`${topCls(active, true)} ${shown && !active ? 'bg-slate-100 !text-slate-900' : ''}`}
+                    onClick={(e) => setFlyout(shown ? null : { label: group.label, anchor: e.currentTarget, keyboard: e.detail === 0 })}>
+                    <Icon size={18} className="shrink-0" />
+                  </button>
+                  {shown && <Flyout title={group.label} anchor={flyout.anchor} focus={flyout.keyboard} onClose={closeFlyout}>{items}</Flyout>}
+                </div>
               )
             }
             const open = isOpen(group)
@@ -182,16 +201,7 @@ export default function Layout({ location, nav, routes }: { location: Location; 
                 </button>
                 {open && (
                   <div className="mt-0.5 mb-1 ml-[1.0625rem] space-y-0.5 border-l border-slate-200 pl-3">
-                    {group.items.map((item) => (
-                      <div key={item.path} className="group/item relative">
-                        <NavLink to={item.path} end className={({ isActive }) => `${subCls(isActive)} pr-7 max-md:py-2.5 max-md:pr-10`}>
-                          <span className="flex-1 truncate">{item.label}</span>
-                          {!item.ready && <span className="rounded bg-slate-100 px-1.5 py-px text-[0.625rem] font-medium text-slate-500">Pronto</span>}
-                          {item.ready && noteFor(item.path) !== undefined && <span className="shrink-0 rounded bg-amber-50 px-1.5 py-px text-[0.625rem] font-medium text-amber-700">En desarrollo</span>}
-                        </NavLink>
-                        {item.ready && <PinButton path={item.path} className="absolute top-1/2 right-1 -translate-y-1/2 max-md:right-0" />}
-                      </div>
-                    ))}
+                    {items}
                   </div>
                 )}
               </div>
@@ -276,6 +286,43 @@ export default function Layout({ location, nav, routes }: { location: Location; 
       <GuideRunner pathname={pathname} />
       {tour.running ? <Tour onClose={tour.finish} /> : tour.invite && pathname === '/' && !mobileOpen && <TourInvite onStart={tour.start} onDismiss={tour.finish} />}
     </div>
+  )
+}
+
+/** Opciones de un grupo al costado del menú contraído. En un portal: el menú se desplaza y las recortaría. */
+function Flyout({ title, anchor, focus, onClose, children }: { title: string; anchor: HTMLElement; focus: boolean; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const at = anchor.getBoundingClientRect()
+    el.style.left = `${at.right + 12}px`
+    el.style.top = `${Math.max(8, Math.min(at.top - 6, window.innerHeight - el.offsetHeight - 8))}px` // sin salirse por abajo
+    if (focus) el.querySelector('a')?.focus() // abierto con el teclado
+  }, [anchor, focus])
+  useEffect(() => {
+    const outside = (e: Event) => { if (!ref.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { onClose(); anchor.focus() } }
+    window.addEventListener('mousedown', outside)
+    window.addEventListener('focusin', outside)
+    window.addEventListener('wheel', outside, { passive: true })
+    window.addEventListener('resize', onClose)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', outside)
+      window.removeEventListener('focusin', outside)
+      window.removeEventListener('wheel', outside)
+      window.removeEventListener('resize', onClose)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [anchor, onClose])
+  return createPortal(
+    <div ref={ref} role="group" aria-label={title}
+      className="pop-in fixed z-50 max-h-[calc(100dvh-1rem)] w-60 space-y-0.5 overflow-y-auto rounded-xl border border-slate-200 bg-surface p-1.5 shadow-lg">
+      <p className="px-2 pt-1 pb-1 text-xs font-semibold text-slate-900">{title}</p>
+      {children}
+    </div>,
+    document.body,
   )
 }
 

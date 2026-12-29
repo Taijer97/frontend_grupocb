@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, RefreshCw, X } from 'lucide-react'
+import { Boxes, ArrowLeft, RefreshCw, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLeaveTab } from '../lib/tabs'
 import ProductPicker from '../components/ProductPicker'
+import StockDialog from '../components/StockDialog'
+import { mergePicks, type StockPick } from '../lib/stockPicks'
 import RegisterProgress from '../components/RegisterProgress'
 import { CustomerPicker, LineRow, cents, fromCents, linePayload, newLine, type SaleLine as Line } from '../components/SaleLines'
 import { Button, ErrorBox, Field, Input, PageHeader, Select } from '../components/ui'
@@ -72,6 +74,7 @@ export default function NewContract() {
   const [minusOne, setMinusOne] = useState<Record<number, boolean>>({}) // crédito → su cuota en proceso va como 1.ª cuota
   const [lines, setLines] = useState<Line[]>([])
   const [nextKey, setNextKey] = useState(1)
+  const [stockOpen, setStockOpen] = useState(false)
   // cómo se arma el cronograma: nº de cuotas, monto de cuota, o la cuota vigente de los créditos que se refinancian
   const [mode, setMode] = useState<'count' | 'amount' | 'current'>('count')
   const [count, setCount] = useState('12')
@@ -153,6 +156,13 @@ export default function NewContract() {
     setStoreId(v)
     // Los equipos elegidos pertenecen a la tienda anterior
     setLines((ls) => ls.map((l) => (l.product.tracking_type === 'UNIT' ? { ...l, unitIds: [], quantity: 0 } : l)))
+  }
+
+  /** Lo elegido en la ventana de stock: se suma a la línea del mismo producto, si ya estaba. */
+  function addPicks(picks: StockPick[]) {
+    setLines((ls) => mergePicks(ls, picks, (p, i) => ({ ...newLine(nextKey + i, p.product), ...p })))
+    setNextKey(nextKey + picks.length)
+    setStockOpen(false)
   }
 
   const update = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
@@ -313,10 +323,16 @@ export default function NewContract() {
         <div className="border-b border-slate-200 p-3">
           <h2 className="mb-2 text-sm font-semibold text-slate-700">Productos</h2>
           {location ? (
-            <ProductPicker inStockAt={location.id} onPick={(p) => {
-              setLines((ls) => [...ls, newLine(nextKey, p)])
-              setNextKey((k) => k + 1)
-            }} />
+            <div className="flex flex-wrap items-start gap-2">
+              <div className="min-w-0 max-w-xl flex-1 basis-64">
+                <ProductPicker inStockAt={location.id} onPick={(p) => {
+                  setLines((ls) => [...ls, newLine(nextKey, p)])
+                  setNextKey((k) => k + 1)
+                }} />
+              </div>
+              <Button type="button" variant="secondary" className="max-sm:w-full" onClick={() => setStockOpen(true)}><Boxes size={16} /> Ver stock</Button>
+              {stockOpen && <StockDialog locationId={location.id} place={location.name} doc="contrato" lines={lines} onAdd={addPicks} onClose={() => setStockOpen(false)} />}
+            </div>
           ) : <p className="text-sm text-slate-500">{storeId ? 'La tienda no tiene ubicación de inventario.' : 'Elige primero la tienda: los productos salen de su stock.'}</p>}
         </div>
         <div className="overflow-x-auto">

@@ -1,25 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Trash2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Boxes, Trash2 } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { isoDate } from '../lib/format'
 import { useLeaveTab } from '../lib/tabs'
 import ProductPicker from '../components/ProductPicker'
+import StockDialog from '../components/StockDialog'
 import RegisterProgress from '../components/RegisterProgress'
 import { Button, EmptyRow, ErrorBox, Field, Input, PageHeader, Select } from '../components/ui'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useLocations } from '../lib/catalog'
-import type { ApiList, AvailableUnit, Product, StockRow } from '../lib/types'
+import type { ApiList, AvailableUnit, StockRow } from '../lib/types'
 import { useAfterStamp, withMinTime } from '../lib/registerProgress'
 import FormFooter from '../components/FormFooter'
+import { mergePicks, type StockPick } from '../lib/stockPicks'
 
-interface Line {
-  key: number
-  product: Product
-  quantity: number
-  unitIds: number[]
-}
+interface Line extends StockPick { key: number }
 
 
 export default function NewTransfer() {
@@ -40,6 +37,7 @@ export default function NewTransfer() {
   const [note, setNote] = useState('')
   const [lines, setLines] = useState<Line[]>([])
   const [nextKey, setNextKey] = useState(1)
+  const [stockOpen, setStockOpen] = useState(false)
 
   const update = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
 
@@ -47,6 +45,12 @@ export default function NewTransfer() {
     setFromId(v)
     // Al cambiar el origen, los equipos elegidos ya no valen
     setLines((ls) => ls.map((l) => (l.product.tracking_type === 'UNIT' ? { ...l, unitIds: [], quantity: 0 } : l)))
+  }
+
+  function addPicks(picks: StockPick[]) {
+    setLines((ls) => mergePicks(ls, picks, (p, i) => ({ key: nextKey + i, ...p })))
+    setNextKey(nextKey + picks.length)
+    setStockOpen(false)
   }
 
   // La animación espera a la respuesta; al confirmar se ve el sello un momento y recién se vuelve a la lista
@@ -99,10 +103,16 @@ export default function NewTransfer() {
       <section data-tour="mov-productos" className="mb-4 rounded-xl border border-slate-200 bg-surface shadow-card">
         <div className="border-b border-slate-200 p-3">
           {fromId ? (
-            <ProductPicker onPick={(p) => {
-              setLines((ls) => [...ls, { key: nextKey, product: p, quantity: p.tracking_type === 'UNIT' ? 0 : 1, unitIds: [] }])
-              setNextKey((k) => k + 1)
-            }} />
+            <div className="flex flex-wrap items-start gap-2">
+              <div className="min-w-0 max-w-xl flex-1 basis-64">
+                <ProductPicker onPick={(p) => {
+                  setLines((ls) => [...ls, { key: nextKey, product: p, quantity: p.tracking_type === 'UNIT' ? 0 : 1, unitIds: [] }])
+                  setNextKey((k) => k + 1)
+                }} />
+              </div>
+              <Button type="button" variant="secondary" className="max-sm:w-full" onClick={() => setStockOpen(true)}><Boxes size={16} /> Ver stock de origen</Button>
+              {stockOpen && <StockDialog locationId={Number(fromId)} place={placeName(fromId)} doc="movimiento" lines={lines} onAdd={addPicks} onClose={() => setStockOpen(false)} />}
+            </div>
           ) : <p className="text-sm text-slate-500">Elige primero la ubicación de origen.</p>}
         </div>
         <table className="rtable w-full text-sm">

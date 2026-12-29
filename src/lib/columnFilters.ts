@@ -3,7 +3,7 @@ import { fmtDate } from './format'
 /** Filtros por columna: cada uno se guarda como parámetros de la API (ver components/ColumnFilter). */
 export type FilterSpec =
   | { kind: 'text'; param: string; placeholder?: string; numeric?: boolean }
-  | { kind: 'list'; param: string; options: { value: string; label: string }[] }
+  | { kind: 'list'; param: string; options: { value: string; label: string }[]; all?: string }
   | { kind: 'range'; min: string; max: string; integer?: boolean }
   | { kind: 'dates'; from: string; to: string }
 

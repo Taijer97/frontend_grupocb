@@ -42,6 +42,7 @@ export default function RegisterProgress({ done, what, code, customer, details, 
     | 'planilla' | 'actualización' | 'cierre' | 'importación' | 'evaluación' | 'eliminar contrato' | 'eliminar préstamo' | 'anular compra' | 'anular gasto'
     | 'rechazar préstamo' | 'solicitud' | 'editar gasto' | 'docente' | 'editar docente'
     | 'abrir caja' | 'fondo de caja' | 'cerrar caja' | 'arqueo' | 'resolver arqueo' | 'pedir reposición' | 'reponer caja' | 'observar reposición'
+    | 'aplazamiento' | 'reprogramación' | 'refinanciamiento'
   code?: string
   customer: string // a nombre de quién (en un movimiento, de dónde a dónde; en pagos, cuántas cuotas; en un gasto, en qué; en una rendición, el mes)
   details: string[]

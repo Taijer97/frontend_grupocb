@@ -98,7 +98,8 @@ export default function AdminPermissions() {
 
       <div data-tour="permisos-tabla" className="space-y-4">
         {tree.map(({ module, items }) => {
-          const ids = [module.id, ...items.map((i) => i.s.id)]
+          const ids = [...(module.own_row ? [module.id] : []), ...items.map((i) => i.s.id)]
+          if (ids.length === 0) return null
           return (
             <section key={module.id} className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
               <table className="w-full text-sm">
@@ -120,7 +121,8 @@ export default function AdminPermissions() {
                   </tr>
                 </thead>
                 <tbody>
-                  <PermLine screen={module} depth={0} note="Acceso al módulo" row={get(module.id)} editable={editable} onChange={(a, v) => change([module.id], a, v)} />
+                  {/* Solo los módulos que se controlan enteros; en los demás el permiso del módulo no hace nada */}
+                  {module.own_row && <PermLine screen={module} depth={1} note={module.own_row} row={get(module.id)} editable={editable} onChange={(a, v) => change([module.id], a, v)} />}
                   {items.map(({ s, depth }) => (
                     <PermLine key={s.id} screen={s} depth={depth + 1} row={get(s.id)} editable={editable} onChange={(a, v) => change([s.id], a, v)} />
                   ))}
@@ -141,12 +143,12 @@ function PermLine({ screen, depth, row, editable, onChange, note }: {
   return (
     <tr className="border-t border-slate-100 hover:bg-slate-50">
       <td className="px-3 py-1.5 max-sm:py-2.5 max-sm:pr-1" style={{ paddingLeft: 12 + depth * 12 }}>
-        {note ? <span className="text-slate-500">{note}</span> : screen.name}
+        {note ?? screen.name}
       </td>
       {ACTIONS.map((a) => (
         <td key={a.key} className="px-2 py-1.5 text-center max-sm:px-0.5">
           <input type="checkbox" className="accent-brand-600" disabled={!editable} checked={row[a.key]}
-            onChange={(e) => onChange(a.key, e.target.checked)} aria-label={`${a.label} en ${screen.name}`} />
+            onChange={(e) => onChange(a.key, e.target.checked)} aria-label={`${a.label} en ${note ?? screen.name}`} />
         </td>
       ))}
     </tr>

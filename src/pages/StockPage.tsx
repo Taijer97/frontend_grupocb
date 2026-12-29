@@ -1,20 +1,41 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Barcode, ChevronRight, History, Search } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { Barcode, History } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Button, countActive, EmptyRow, ErrorBox, Input, Modal, MoreFilters, PageHeader, Pager, Select, useDebounced } from '../components/ui'
+import { Button, ErrorBox, Input, Modal, PageHeader, useDebounced } from '../components/ui'
 import { api } from '../lib/api'
 import { useLocations } from '../lib/catalog'
 import { money } from '../lib/format'
 import type { ApiList, ApiResponse, Product, StockRow, StockUnit } from '../lib/types'
 import { ProductFlowModal, UnitsTable } from './StockMonitor'
+import Grid from '../components/Grid'
+import { useGrid, type GridCol } from '../lib/useGrid'
 
-const PAGE_SIZE = 50
+const COLUMNS: GridCol<StockRow>[] = [
+  { key: 'location', label: 'Ubicación', cell: (s) => s.location_name },
+  { key: 'code', label: 'Código', filter: { kind: 'text', param: 'code' }, cell: (s) => <span className="font-mono text-xs">{s.product_code}</span> },
+  {
+    key: 'product', label: 'Producto', title: true, filter: { kind: 'text', param: 'product' },
+    cell: (s) => (
+      <>
+        <span className="font-medium text-slate-800">{s.product_name}</span>{s.tracking_type === 'UNIT' && <span className="ml-1 text-[0.625rem] uppercase text-amber-600">con serie</span>}
+        {!!s.serials?.length && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {s.serials.slice(0, 4).map((v) => <span key={v} className="rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[0.6875rem] text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30">{v}</span>)}
+            {s.serials.length > 4 && <span className="text-[0.6875rem] text-slate-500">+{s.serials.length - 4} más</span>}
+          </div>
+        )}
+      </>
+    ),
+  },
+  { key: 'quantity', label: 'Cantidad', align: 'right', filter: { kind: 'range', min: 'quantity_min', max: 'quantity_max', integer: true }, cell: (s) => <span className={`font-medium ${s.quantity <= 0 ? 'text-slate-400' : ''}`}>{s.quantity}</span> },
+  { key: 'cost', label: 'Último costo', align: 'right', filter: { kind: 'range', min: 'cost_min', max: 'cost_max' }, cell: (s) => money(s.cost) },
+  { key: 'price', label: 'Precio', align: 'right', hidden: true, filter: { kind: 'range', min: 'price_min', max: 'price_max' }, cell: (s) => money(s.price) },
+]
 
 export default function StockPage() {
   const locations = useLocations()
-  const [search, setSearch] = useState('')
-  const q = useDebounced(search.trim())
+  const places = (locations.data ?? []).map((l) => ({ value: String(l.id), label: l.name }))
   const [serialInput, setSerialInput] = useState('')
   const serialQ = useDebounced(serialInput.trim())
   const serial = serialQ.length >= 3 ? serialQ : ''
@@ -24,72 +45,27 @@ export default function StockPage() {
   const viewingAt = Number(params.get('en')) || null
   const open = (id: number, loc: number) => setParams((p) => { p.set('ver', String(id)); p.set('en', String(loc)); return p })
   const close = () => setParams((p) => { p.delete('ver'); p.delete('en'); return p })
-  const [locationId, setLocationId] = useState(() => params.get('ubicacion') ?? '')
-  const [onlyAvailable, setOnlyAvailable] = useState(true)
-  const [page, setPage] = useState(1)
-
-  const list = useQuery({
-    queryKey: ['stock', { q, serial, locationId, onlyAvailable, page }],
-    queryFn: () => api<ApiList<StockRow>>('/stock', { query: { q, serial: serial || undefined, location_id: locationId, only_available: onlyAvailable, page, take: PAGE_SIZE } }),
-    placeholderData: keepPreviousData,
+  const g = useGrid<StockRow>({
+    id: 'stock', queryKey: ['stock'], path: '/stock', columns: COLUMNS, extra: { serial }, initial: { location_id: params.get('ubicacion') ?? '' },
+    quick: [
+      { key: 'place', label: 'Ubicación', filter: { kind: 'list', param: 'location_id', options: places, all: 'Todas las ubicaciones' } },
+      { key: 'available', label: 'Existencias', filter: { kind: 'list', param: 'only_available', options: [{ value: 'false', label: 'También sin existencias' }], all: 'Con existencias' } },
+    ],
   })
 
   return (
     <>
       <PageHeader title="Stock" />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-60 flex-1">
-          <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
-          <Input className="pl-9" placeholder="Buscar producto…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
-        </div>
-        <div className="relative w-full sm:w-64">
-          <Barcode size={16} className="absolute top-2.5 left-3 text-slate-400" />
-          <Input className="pl-9 font-mono" placeholder="Serie o IMEI…" aria-label="Buscar por serie o IMEI" value={serialInput} inputMode="search"
-            onChange={(e) => { setSerialInput(e.target.value); setPage(1) }} />
-          {serialInput && <button type="button" onClick={() => setSerialInput('')} aria-label="Limpiar serie"
-            className="absolute top-2 right-2.5 rounded px-1 text-slate-400 hover:text-slate-600">✕</button>}
-        </div>
-        <MoreFilters active={countActive(locationId, !onlyAvailable)}>
-          <Select className="w-auto" value={locationId} onChange={(e) => { setLocationId(e.target.value); setPage(1) }} aria-label="Ubicación">
-            <option value="">Todas las ubicaciones</option>
-            {locations.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </Select>
-          <label className="flex items-center gap-1.5 text-sm">
-            <input type="checkbox" className="accent-brand-600" checked={onlyAvailable} onChange={(e) => { setOnlyAvailable(e.target.checked); setPage(1) }} /> Solo con existencias
-          </label>
-        </MoreFilters>
-      </div>
-      <ErrorBox error={list.error} />
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
-        <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
-            <tr><th className="px-3 py-2">Ubicación</th><th className="px-3 py-2">Código</th><th className="px-3 py-2">Producto</th>
-              <th className="px-3 py-2 text-right">Cantidad</th><th className="px-3 py-2 text-right">Último costo</th><th className="w-8" /></tr>
-          </thead>
-          <tbody className={list.isFetching ? 'opacity-60' : ''}>
-            {list.data?.data.map((s) => (
-              <tr key={s.id} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50" onClick={() => open(s.product_id, s.location_id)}
-                tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') open(s.product_id, s.location_id) }} title="Ver detalle del producto">
-                <td className="px-3 py-2 text-slate-600">{s.location_name}</td>
-                <td className="px-3 py-2 font-mono text-xs">{s.product_code}</td>
-                <td className="px-3 py-2">{s.product_name}{s.tracking_type === 'UNIT' && <span className="ml-1 text-[0.625rem] uppercase text-amber-600">con serie</span>}
-                  {!!s.serials?.length && (
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {s.serials.slice(0, 4).map((v) => <span key={v} className="rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[0.6875rem] text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30">{v}</span>)}
-                      {s.serials.length > 4 && <span className="text-[0.6875rem] text-slate-500">+{s.serials.length - 4} más</span>}
-                    </div>
-                  )}
-                </td>
-                <td className={`px-3 py-2 text-right tabular-nums font-medium ${s.quantity <= 0 ? 'text-slate-400' : ''}`}>{s.quantity}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(s.cost)}</td>
-                <td className="w-8 pr-3 text-slate-300"><ChevronRight size={16} /></td>
-              </tr>
-            ))}
-            {list.data?.data.length === 0 && <EmptyRow cols={6}>{serial ? `Ninguna unidad en existencia con la serie o IMEI «${serial}».` : 'Sin existencias con esos filtros.'}</EmptyRow>}
-          </tbody>
-        </table>
-        <Pager page={page} total={list.data?.total ?? 0} pageSize={PAGE_SIZE} onPage={setPage} noun={['registro', 'registros']} />
-      </div>
+      <Grid g={g} label="Stock" noun={['registro', 'registros']} placeholder="Producto, código o modelo" onOpen={(s) => open(s.product_id, s.location_id)} openHint="Ver detalle del producto"
+        empty={serial ? `Ninguna unidad en existencia con la serie o IMEI «${serial}».` : 'Sin existencias.'}
+        tools={(
+          <div className="relative w-full sm:w-48">
+            <Barcode size={16} className="absolute top-2.5 left-3 text-slate-400" />
+            <Input className="pl-9 font-mono" placeholder="Serie o IMEI…" aria-label="Buscar por serie o IMEI" value={serialInput} inputMode="search" onChange={(e) => setSerialInput(e.target.value)} />
+            {serialInput && <button type="button" onClick={() => setSerialInput('')} aria-label="Limpiar serie"
+              className="absolute top-2 right-2.5 rounded px-1 text-slate-400 hover:text-slate-600">✕</button>}
+          </div>
+        )} />
       {viewing && !flowOf && <ProductStockModal productId={viewing} locationId={viewingAt} onClose={close} onFlow={() => setFlowOf(viewing)} />}
       {flowOf && <ProductFlowModal productId={flowOf} onClose={() => setFlowOf(null)} />}
     </>

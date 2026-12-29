@@ -1,6 +1,6 @@
 import CountUp from '../components/CountUp'
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Eye, Plus, Printer, Search, Trash2, X } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check, Plus, Printer, Trash2, X } from 'lucide-react'
 import PendingDeletion from '../components/PendingDeletion'
 import RegisterProgress from '../components/RegisterProgress'
 import { useState } from 'react'
@@ -8,13 +8,13 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useStamped } from '../lib/registerProgress'
 import { useCan } from '../lib/permissions'
 import { UI } from '../lib/permissions'
-import { countActive, EmptyRow, ErrorBox, Input, Modal, MoreFilters, PageHeader, Pager, Select, SkeletonRows, useDebounced, Button } from '../components/ui'
+import { ErrorBox, Input, Modal, PageHeader, Button } from '../components/ui'
 import { api } from '../lib/api'
 import { useAgreements } from '../lib/catalog'
 import { fmtDate, fmtDateTime, money } from '../lib/format'
-import type { ApiList, ApiResponse, DeletionPending } from '../lib/types'
-
-const PAGE_SIZE = 25
+import type { ApiResponse, DeletionPending } from '../lib/types'
+import Grid from '../components/Grid'
+import { useGrid, type GridCol } from '../lib/useGrid'
 
 export interface PLoanRow {
   id: number; code: string | null; doc_number: string | null; customer_id: number | null; customer_name: string | null
@@ -23,7 +23,7 @@ export interface PLoanRow {
   record_status: string | null; loan_status: string | null; approval_date: string | null; record_date: string | null
   responsible_name: string | null
 }
-interface PLoanInstallment {
+export interface PLoanInstallment {
   id: number; num: number; due_date: string; capital_amount: string; interest_amount: string; additional_amount: string
   total_amount: string; amount_to_pay: string; paid_amount: string; paid_date: string | null; status: string | null
   restructured: boolean; active: boolean
@@ -37,7 +37,7 @@ interface PLoanRestructuring {
   id: number; type: string | null; correlative: string | null; restructured_amount: string; new_amount: string
   installments: string | null; active: boolean; record_date: string | null; responsible_name: string | null
 }
-interface PLoanDetail extends PLoanRow {
+export interface PLoanDetail extends PLoanRow {
   requested_amount: string; interest_rate: string; interest_type: string | null; interest_total: string; tcea: string | null
   grace_period: number; payment_day: number | null; currency: string; deposit_bank: string | null; deposit_account: string | null
   observation: string | null; is_refinanced: boolean; approver_name: string | null
@@ -50,6 +50,9 @@ interface Summary {
   active_count: number; active_granted: string; active_pending: string; synced_at: string | null
 }
 
+/** Cuotas cuyo saldo pasó a otra: no cuentan como deuda. */
+const MOVED = new Set(['Aplazada', 'Reprogramada', 'Refinanciada'])
+
 const TONE: Record<string, string> = {
   'En curso': 'bg-emerald-50 text-emerald-700', Rechazado: 'bg-red-50 text-red-700', Pendiente: 'bg-amber-50 text-amber-700',
   'Al día': 'bg-emerald-50 text-emerald-700', Cancelado: 'bg-slate-100 text-slate-600', Pagado: 'bg-slate-100 text-slate-600',
@@ -60,31 +63,41 @@ export function StatusPill({ value }: { value: string | null }) {
   return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${tone}`}>{value}</span>
 }
 
+const range = (key: string) => ({ kind: 'range' as const, min: `${key}_min`, max: `${key}_max` })
+const COLUMNS: GridCol<PLoanRow>[] = [
+  { key: 'doc_number', label: 'DNI', filter: { kind: 'text', param: 'doc_number', numeric: true }, cell: (l) => <span className="font-mono text-xs">{l.doc_number ?? '—'}</span> },
+  { key: 'customer_name', label: 'Cliente', title: true, filter: { kind: 'text', param: 'customer_name' }, cell: (l) => (l.customer_name ? <span className="font-medium text-slate-800">{l.customer_name}</span> : <span className="text-slate-400">No vinculado</span>) },
+  { key: 'agreement', label: 'Convenio', cell: (l) => <span className="text-xs">{l.agreement ?? '—'}</span> },
+  { key: 'paymentmethod', label: 'Forma de pago', hidden: true, cell: (l) => <span className="text-xs">{l.paymentmethod ?? '—'}</span> },
+  { key: 'code', label: 'Código', filter: { kind: 'text', param: 'code' }, cell: (l) => <span className="font-mono text-xs">{l.code ?? '—'}</span> },
+  { key: 'granted', label: 'Otorgado', align: 'right', filter: range('granted'), cell: (l) => <span className="whitespace-nowrap">{money(l.granted_amount)}</span> },
+  { key: 'monthly', label: 'Cuota', align: 'right', filter: range('monthly'), cell: (l) => <span className="whitespace-nowrap">{money(l.monthly_installment)}<span className="text-xs text-slate-400"> ×{l.installment_count}</span></span> },
+  { key: 'paid', label: 'Pagado', align: 'right', hidden: true, filter: range('paid'), cell: (l) => <span className="whitespace-nowrap">{money(l.paid_amount)}</span> },
+  { key: 'pending', label: 'Pendiente', align: 'right', filter: range('pending'), cell: (l) => <span className="font-medium whitespace-nowrap">{money(l.pending_amount)}</span> },
+  { key: 'approval_date', label: 'Aprobado', filter: { kind: 'dates', from: 'date_from', to: 'date_to' }, cell: (l) => <span className="whitespace-nowrap tabular-nums">{l.approval_date ? fmtDate(l.approval_date) : '—'}</span> },
+  { key: 'record_state', label: 'Registro', cell: (l) => <StatusPill value={l.record_status} /> },
+  { key: 'loan_state', label: 'Préstamo', cell: (l) => <StatusPill value={l.loan_status} /> },
+  { key: 'responsible', label: 'Responsable', hidden: true, filter: { kind: 'text', param: 'responsible' }, cell: (l) => l.responsible_name ?? '—' },
+]
+
 export default function PLoans() {
   const agreements = useAgreements()
-  const [search, setSearch] = useState('')
-  const q = useDebounced(search.trim())
-  const [agreementId, setAgreementId] = useState('')
-  const [recordStatus, setRecordStatus] = useState('')
-  const [loanStatus, setLoanStatus] = useState('')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [page, setPage] = useState(1)
   const [params, setParams] = useSearchParams()
   const viewing = params.get('ver') ? Number(params.get('ver')) : null
   const setViewing = (id: number | null) => setParams((p) => { if (id) p.set('ver', String(id)); else p.delete('ver'); return p }, { replace: true })
   const can = useCan()
-  const reset = <T,>(fn: (v: T) => void) => (v: T) => { fn(v); setPage(1) }
 
   const summary = useQuery({ queryKey: ['ploans', 'summary'], queryFn: () => api<ApiResponse<Summary>>('/ploans/summary').then((r) => r.data) })
-  const list = useQuery({
-    queryKey: ['ploans', { q, agreementId, recordStatus, loanStatus, dateFrom, dateTo, page }],
-    queryFn: () => api<ApiList<PLoanRow>>('/ploans', {
-      query: { q, agreement_id: agreementId, record_status: recordStatus, loan_status: loanStatus, date_from: dateFrom, date_to: dateTo, page, take: PAGE_SIZE },
-    }),
-    placeholderData: keepPreviousData,
-  })
   const s = summary.data
+  const statuses = (all: { value: string; count: number }[] | undefined) => (all ?? []).map((x) => ({ value: x.value, label: `${x.value} (${x.count})` }))
+  const g = useGrid<PLoanRow>({
+    id: 'ploans', queryKey: ['ploans', 'list'], path: '/ploans', columns: COLUMNS, sort: '-approval_date', period: 'approval_date',
+    quick: [
+      { key: 'record_status', label: 'Estado del registro', filter: { kind: 'list', param: 'record_status', options: statuses(s?.record_statuses), all: 'Todos los registros' } },
+      { key: 'loan_status', label: 'Estado del préstamo', filter: { kind: 'list', param: 'loan_status', options: statuses(s?.loan_statuses), all: 'Todos los estados' } },
+      { key: 'agreement_id', label: 'Convenio', filter: { kind: 'list', param: 'agreement_id', options: (agreements.data ?? []).map((a) => ({ value: String(a.id), label: a.shortname ?? a.name })), all: 'Todos los convenios' } },
+    ],
+  })
   const pendingCount = s?.record_statuses.find((x) => x.value === 'Pendiente')?.count ?? 0
 
   return (
@@ -92,8 +105,8 @@ export default function PLoans() {
       <PageHeader title="Préstamos personales"
         subtitle={s?.synced_at ? `Copiados del sistema de préstamos el ${fmtDateTime(s.synced_at)}` : undefined}
         actions={can([UI.prestamos], 'add') && <Link to="/prestamos/nuevo"><Button><Plus size={16} /> Nuevo préstamo</Button></Link>} />
-      {pendingCount > 0 && recordStatus !== 'Pendiente' && (
-        <button onClick={() => reset(setRecordStatus)('Pendiente')}
+      {pendingCount > 0 && g.values.record_status !== 'Pendiente' && (
+        <button onClick={() => g.setFilter({ record_status: 'Pendiente' })}
           className="mb-3 flex w-full items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left text-sm text-amber-800 hover:bg-amber-100">
           <b>{pendingCount}</b> préstamo{pendingCount === 1 ? '' : 's'} por aprobar · Ver
         </button>
@@ -105,64 +118,8 @@ export default function PLoans() {
           <Kpi label="Por cobrar (vigentes)" value={money(s.active_pending)} />
         </div>
       )}
-      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="relative lg:col-span-2">
-          <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
-          <Input className="pl-9" placeholder="DNI, código modular, nombre o código de préstamo…" value={search} onChange={(e) => reset(setSearch)(e.target.value)} />
-        </div>
-        <Select value={recordStatus} onChange={(e) => reset(setRecordStatus)(e.target.value)} aria-label="Estado del registro">
-          <option value="">Todos los registros</option>
-          {s?.record_statuses.map((x) => <option key={x.value} value={x.value}>{x.value} ({x.count})</option>)}
-        </Select>
-        <MoreFilters active={countActive(agreementId, loanStatus, dateFrom, dateTo)}>
-          <Select value={loanStatus} onChange={(e) => reset(setLoanStatus)(e.target.value)} aria-label="Estado del préstamo">
-            <option value="">Todos los estados de préstamo</option>
-            {s?.loan_statuses.map((x) => <option key={x.value} value={x.value}>{x.value} ({x.count})</option>)}
-          </Select>
-          <Select value={agreementId} onChange={(e) => reset(setAgreementId)(e.target.value)} aria-label="Convenio">
-            <option value="">Todos los convenios</option>
-            {agreements.data?.map((a) => <option key={a.id} value={a.id}>{a.shortname}</option>)}
-          </Select>
-          <div className="flex gap-1">
-            <Input type="date" value={dateFrom} onChange={(e) => reset(setDateFrom)(e.target.value)} aria-label="Aprobado desde" />
-            <Input type="date" value={dateTo} onChange={(e) => reset(setDateTo)(e.target.value)} aria-label="Aprobado hasta" />
-          </div>
-        </MoreFilters>
-      </div>
-      <ErrorBox error={list.error} />
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
-        <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
-            <tr>
-              <th className="px-3 py-2">DNI</th><th className="px-3 py-2">Cliente</th><th className="px-3 py-2">Convenio</th>
-              <th className="px-3 py-2">Código</th><th className="px-3 py-2 text-right">Otorgado</th><th className="px-3 py-2 text-right">Cuota</th>
-              <th className="px-3 py-2 text-right">Pagado</th><th className="px-3 py-2 text-right">Pendiente</th>
-              <th className="px-3 py-2">Aprobado</th><th className="px-3 py-2">Registro</th><th className="px-3 py-2">Préstamo</th><th className="w-10" />
-            </tr>
-          </thead>
-          <tbody className={list.isFetching ? 'opacity-60' : ''}>
-            {list.data?.data.map((l) => (
-              <tr key={l.id} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50" onClick={() => setViewing(l.id)}>
-                <td className="px-3 py-2 font-mono text-xs">{l.doc_number ?? '—'}</td>
-                <td className="px-3 py-2">{l.customer_name ?? <span className="text-slate-400">No vinculado</span>}</td>
-                <td className="px-3 py-2 text-xs">{l.agreement ?? '—'}</td>
-                <td className="px-3 py-2 font-mono text-xs">{l.code ?? '—'}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(l.granted_amount)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(l.monthly_installment)}<span className="text-xs text-slate-400"> ×{l.installment_count}</span></td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(l.paid_amount)}</td>
-                <td className="px-3 py-2 text-right font-medium tabular-nums">{money(l.pending_amount)}</td>
-                <td className="px-3 py-2 whitespace-nowrap">{l.approval_date ? fmtDate(l.approval_date) : '—'}</td>
-                <td className="px-3 py-2"><StatusPill value={l.record_status} /></td>
-                <td className="px-3 py-2"><StatusPill value={l.loan_status} /></td>
-                <td className="px-3 py-2 text-slate-400"><Eye size={15} /></td>
-              </tr>
-            ))}
-            {list.data?.data.length === 0 && <EmptyRow cols={12}>No hay préstamos con esos filtros.</EmptyRow>}
-            {list.isPending && <SkeletonRows cols={12} />}
-          </tbody>
-        </table>
-        <Pager page={page} total={list.data?.total ?? 0} pageSize={PAGE_SIZE} onPage={setPage} noun={['préstamo', 'préstamos']} />
-      </div>
+      <Grid g={g} label="Préstamos personales" noun={['préstamo', 'préstamos']} placeholder="DNI, código modular, nombre o código de préstamo" onOpen={(l) => setViewing(l.id)}
+        openHint="Ver el préstamo" empty="Todavía no hay préstamos." />
       {viewing !== null && <PLoanView id={viewing} onClose={() => setViewing(null)} />}
     </>
   )
@@ -311,7 +268,8 @@ export function PLoanView({ id, onClose }: { id: number; onClose: () => void }) 
                       <td className={th}><span className="font-medium sm:hidden">Cuota </span>{i.num}</td><td className={`${th} whitespace-nowrap`}>{fmtDate(i.due_date)}</td>
                       <td className={`${th} text-right tabular-nums`}>{money(i.capital_amount)}</td><td className={`${th} text-right tabular-nums`}>{money(i.interest_amount)}</td>
                       <td className={`${th} text-right tabular-nums`}>{Number(i.additional_amount) ? money(i.additional_amount) : '—'}</td>
-                      <td className={`${th} text-right tabular-nums`}>{money(i.paid_amount)}</td><td className={`${th} text-right font-medium tabular-nums`}>{money(i.amount_to_pay)}</td>
+                      <td className={`${th} text-right tabular-nums`}>{money(i.paid_amount)}</td><td className={`${th} text-right font-medium tabular-nums`}>{MOVED.has(i.status ?? '')
+                        ? <span className="font-normal text-slate-400" title="Este saldo pasó a una cuota nueva">({money(i.amount_to_pay)})</span> : money(i.amount_to_pay)}</td>
                       <td className={th}><StatusPill value={i.status} />{i.restructured && <span className="ml-1 text-xs text-violet-600">reestr.</span>}</td>
                     </tr>
                   ))}

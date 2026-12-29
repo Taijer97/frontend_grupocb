@@ -1,47 +1,58 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2 } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
-import { Badge, Button, ConfirmDialog, countActive, EmptyRow, ErrorBox, Field, Input, Modal, MoreFilters, PageHeader, Select, SkeletonRows } from '../components/ui'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { Badge, Button, ConfirmDialog, ErrorBox, Field, Input, Modal, PageHeader, Select } from '../components/ui'
 import { ApiError, api } from '../lib/api'
 import { flattenTree, useCategoryTree, useManufacturers } from '../lib/catalog'
-import type { ApiList, Product, ProductInput } from '../lib/types'
+import type { Product, ProductInput } from '../lib/types'
 import { toast } from '../lib/toast'
 import { UI, useCan } from '../lib/permissions'
-
-const PAGE_SIZE = 25
+import Grid, { Cut } from '../components/Grid'
+import { useGrid, type GridCol } from '../lib/useGrid'
 
 const emptyProduct: ProductInput = {
   category_id: null, manufacturer_id: null, type: 'G', tracking_type: 'NONE', code: '', ean13: '', upc: '',
   unspsc: null, name: '', name2: '', model: '', description: '', active: true,
 }
 
+const COLUMNS: GridCol<Product>[] = [
+  { key: 'code', label: 'Código', filter: { kind: 'text', param: 'code' }, cell: (p) => <span className="font-mono text-xs">{p.code}</span> },
+  { key: 'name', label: 'Nombre', title: true, filter: { kind: 'text', param: 'name' }, cell: (p) => <span className="font-medium text-slate-800">{p.name}</span> },
+  { key: 'model', label: 'Modelo', filter: { kind: 'text', param: 'model' }, cell: (p) => <Cut text={p.model} max="sm:max-w-40" /> },
+  { key: 'category', label: 'Categoría', cell: (p) => p.category_name ?? '—' },
+  { key: 'manufacturer', label: 'Fabricante', cell: (p) => p.manufacturer_name ?? '—' },
+  {
+    key: 'tracking', label: 'Control', filter: { kind: 'list', param: 'tracking_type', options: [{ value: 'UNIT', label: 'Por unidad (con serie)' }, { value: 'NONE', label: 'Por cantidad' }] },
+    cell: (p) => <span className="text-xs text-slate-600">{p.tracking_type === 'UNIT' ? 'Por unidad' : '—'}</span>,
+  },
+  {
+    key: 'state', label: 'Estado', filter: { kind: 'list', param: 'active', options: [{ value: 'true', label: 'Activos' }, { value: 'false', label: 'Inactivos' }] },
+    cell: (p) => <Badge ok={p.active}>{p.active ? 'Activo' : 'Inactivo'}</Badge>,
+  },
+]
+
 export default function Products() {
   const can = useCan()
   const qc = useQueryClient()
-  const [search, setSearch] = useState('')
-  const [q, setQ] = useState('')
-  const [categoryId, setCategoryId] = useState('')
-  const [manufacturerId, setManufacturerId] = useState('')
-  const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<Product | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Product | null>(null)
-
-  useEffect(() => {
-    if (search.trim() === q) return // al volver a esta pestaña no cambió: conserva la página
-    const t = setTimeout(() => { setQ(search.trim()); setPage(1) }, 300)
-    return () => clearTimeout(t)
-  }, [search, q])
-
   const tree = useCategoryTree()
   const manufacturers = useManufacturers()
-
-  const list = useQuery({
-    queryKey: ['products', { q, categoryId, manufacturerId, page }],
-    queryFn: () =>
-      api<ApiList<Product>>('/products', {
-        query: { q, category_id: categoryId, manufacturer_id: manufacturerId, page, take: PAGE_SIZE },
-      }),
-    placeholderData: keepPreviousData,
+  const actions: GridCol<Product> = {
+    key: 'actions', label: '', action: true,
+    cell: (p) => (
+      <div className="flex justify-end gap-1">
+        {can([UI.productos], 'edit') && <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(p)} title="Editar" aria-label={`Editar ${p.name}`}><Pencil size={15} /></button>}
+        {can([UI.productos], 'delete') && <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setDeleting(p)} title="Eliminar" aria-label={`Eliminar ${p.name}`}><Trash2 size={15} /></button>}
+      </div>
+    ),
+  }
+  const g = useGrid<Product>({
+    id: 'products', queryKey: ['products'], path: '/products', columns: [...COLUMNS, actions], sort: 'name',
+    quick: [
+      { key: 'category_id', label: 'Categoría', filter: { kind: 'list', param: 'category_id', options: flattenTree(tree.data ?? []).map((c) => ({ value: String(c.id), label: `${'\u00a0\u00a0'.repeat(c.depth)}${c.name}` })), all: 'Todas las categorías' } },
+      { key: 'manufacturer_id', label: 'Fabricante', filter: { kind: 'list', param: 'manufacturer_id', options: (manufacturers.data ?? []).map((m) => ({ value: String(m.id), label: m.name })), all: 'Todos los fabricantes' } },
+    ],
   })
 
   const del = useMutation({
@@ -54,84 +65,10 @@ export default function Products() {
     },
   })
 
-  const total = list.data?.total ?? 0
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-
   return (
     <>
       <PageHeader title="Productos" actions={can([UI.productos], 'add') && <Button onClick={() => setEditing('new')}><Plus size={16} /> Nuevo producto</Button>} />
-
-      <div className="mb-3 flex flex-wrap gap-2">
-        <div className="relative min-w-60 flex-1">
-          <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
-          <Input className="pl-9" placeholder="Buscar por nombre, código o modelo…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <MoreFilters active={countActive(categoryId, manufacturerId)}>
-          <Select className="w-auto" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setPage(1) }} aria-label="Categoría">
-            <option value="">Todas las categorías</option>
-            {flattenTree(tree.data ?? []).map((c) => (
-              <option key={c.id} value={c.id}>{'  '.repeat(c.depth)}{c.name}</option>
-            ))}
-          </Select>
-          <Select className="w-auto" value={manufacturerId} onChange={(e) => { setManufacturerId(e.target.value); setPage(1) }} aria-label="Fabricante">
-            <option value="">Todos los fabricantes</option>
-            {manufacturers.data?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </Select>
-        </MoreFilters>
-      </div>
-
-      <ErrorBox error={list.error} />
-
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
-        <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
-            <tr>
-              <th className="px-3 py-2">Código</th>
-              <th className="px-3 py-2">Nombre</th>
-              <th className="px-3 py-2">Categoría</th>
-              <th className="px-3 py-2">Fabricante</th>
-              <th className="px-3 py-2">Control</th>
-              <th className="px-3 py-2">Estado</th>
-              <th className="w-20 px-3 py-2" />
-            </tr>
-          </thead>
-          <tbody className={list.isFetching ? 'opacity-60' : ''}>
-            {list.data?.data.map((p) => (
-              <tr key={p.id} className="border-t border-slate-100 hover:bg-slate-50">
-                <td className="px-3 py-2 font-mono text-xs">{p.code}</td>
-                <td className="px-3 py-2">
-                  <div className="font-medium">{p.name}</div>
-                  {p.model && <div className="text-xs text-slate-500">{p.model}</div>}
-                </td>
-                <td className="px-3 py-2">{p.category_name ?? '—'}</td>
-                <td className="px-3 py-2">{p.manufacturer_name ?? '—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-600">{p.tracking_type === 'UNIT' ? 'Por unidad' : '—'}</td>
-                <td className="px-3 py-2"><Badge ok={p.active}>{p.active ? 'Activo' : 'Inactivo'}</Badge></td>
-                <td className="px-3 py-2">
-                  <div className="flex justify-end gap-1">
-                    {can([UI.productos], 'edit') && <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(p)} title="Editar"><Pencil size={15} /></button>}
-                    {can([UI.productos], 'delete') && <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setDeleting(p)} title="Eliminar"><Trash2 size={15} /></button>}
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {list.data && list.data.data.length === 0 && (
-              <EmptyRow cols={7}>No se encontraron productos.</EmptyRow>
-            )}
-            {list.isPending && (
-              <SkeletonRows cols={7} />
-            )}
-          </tbody>
-        </table>
-        <div className="flex items-center justify-between border-t border-slate-200 px-3 py-2 text-sm text-slate-600">
-          <span>{total} producto{total === 1 ? '' : 's'}</span>
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label="Anterior"><ChevronLeft size={16} /></Button>
-            <span>Página {page} de {pages}</span>
-            <Button variant="ghost" disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label="Siguiente"><ChevronRight size={16} /></Button>
-          </div>
-        </div>
-      </div>
+      <Grid g={g} label="Productos" noun={['producto', 'productos']} placeholder="Nombre, código o modelo" empty="Todavía no hay productos." />
 
       {editing && <ProductForm product={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
 

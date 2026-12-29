@@ -1,92 +1,77 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowRight, Eye, Plus, Search, X } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowRight, FileSpreadsheet, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Button, EmptyRow, ErrorBox, Input, Modal, PageHeader, Pager, Select, SkeletonRows, useDebounced } from '../components/ui'
+import { Link, useSearchParams } from 'react-router-dom'
+import { MoreMenu } from '../components/DataGrid'
+import Grid, { Cut } from '../components/Grid'
+import { Button, ErrorBox, Modal, PageHeader } from '../components/ui'
 import { api } from '../lib/api'
 import { useLocations } from '../lib/catalog'
+import { downloadFile } from '../lib/download'
 import { fmtDate } from '../lib/format'
-import type { ApiList, ApiResponse, Transfer, TransferSummary } from '../lib/types'
 import { UI, useCan } from '../lib/permissions'
+import { toast } from '../lib/toast'
+import type { ApiResponse, Transfer, TransferSummary } from '../lib/types'
+import { useGrid, type GridCol } from '../lib/useGrid'
 
-const PAGE_SIZE = 25
+function Products({ t }: { t: TransferSummary }) {
+  const [first, ...rest] = t.products ?? []
+  const more = (t.items ?? 0) - 1
+  if (!first) return <>—</>
+  return (
+    <span className="flex items-center gap-1.5" title={[first, ...rest, ...(more > rest.length ? [`y ${more - rest.length} más`] : [])].join('\n')}>
+      <span className="font-medium text-slate-800 sm:max-w-56 sm:truncate">{first}</span>
+      {more > 0 && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 text-[0.6875rem] font-medium whitespace-nowrap text-slate-600">+{more}</span>}
+      <span className="text-xs font-normal text-slate-400 sm:hidden">#{t.id}</span>
+    </span>
+  )
+}
+
+const columns = (places: { value: string; label: string }[]): GridCol<TransferSummary>[] => [
+  { key: 'id', label: 'ID', align: 'right', phone: 'hide', width: 'w-16', filter: { kind: 'text', param: 'id', placeholder: 'ID exacto', numeric: true }, cell: (t) => <span className="text-slate-500">{t.id}</span> },
+  { key: 'date', label: 'Fecha', width: 'w-24', filter: { kind: 'dates', from: 'date_from', to: 'date_to' }, cell: (t) => <span className="tabular-nums">{t.date ? fmtDate(t.date) : '—'}</span> },
+  { key: 'from_location_name', label: 'Origen', filter: { kind: 'list', param: 'from_location_id', options: places }, cell: (t) => t.from_location_name },
+  {
+    key: 'to_location_name', label: 'Destino', filter: { kind: 'list', param: 'to_location_id', options: places },
+    cell: (t) => <span className="inline-flex items-center gap-1.5"><ArrowRight size={13} className="shrink-0 text-slate-400 max-sm:hidden" />{t.to_location_name}</span>,
+  },
+  { key: 'products', label: 'Productos', title: true, sort: false, filter: { kind: 'text', param: 'product', placeholder: 'Nombre o código…' }, cell: (t) => <Products t={t} /> },
+  { key: 'items', label: 'N° productos', align: 'right', hidden: true, filter: { kind: 'range', min: 'items_min', max: 'items_max', integer: true }, cell: (t) => t.items ?? 0 },
+  { key: 'units', label: 'Unidades', align: 'right', filter: { kind: 'range', min: 'units_min', max: 'units_max', integer: true }, cell: (t) => <span className="font-medium">{(t.units ?? 0).toLocaleString('es-PE')}</span> },
+  { key: 'note', label: 'Nota', filter: { kind: 'text', param: 'note' }, cell: (t) => <Cut text={t.note} max="sm:max-w-40" /> },
+  { key: 'add_by', label: 'Registrado por', hidden: true, filter: { kind: 'text', param: 'add_by', placeholder: 'Nombre…' }, cell: (t) => <Cut text={t.add_by} max="sm:max-w-36" /> },
+  { key: 'add_time', label: 'Registro', hidden: true, filter: { kind: 'dates', from: 'add_from', to: 'add_to' }, cell: (t) => <span className="tabular-nums">{fmtDate(t.add_time)} {t.add_time.slice(11, 16)}</span> },
+]
 
 export default function Transfers() {
   const can = useCan()
   const locations = useLocations()
-  const [search, setSearch] = useState('')
-  const q = useDebounced(search.trim())
-  const [fromId, setFromId] = useState('')
-  const [toId, setToId] = useState('')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [page, setPage] = useState(1)
-  const [viewing, setViewing] = useState<number | null>(null)
-  const reset = <T,>(fn: (v: T) => void) => (v: T) => { fn(v); setPage(1) }
-
-  const list = useQuery({
-    queryKey: ['transfers', { q, fromId, toId, dateFrom, dateTo, page }],
-    queryFn: () => api<ApiList<TransferSummary>>('/transfers', {
-      query: { q, from_location_id: fromId, to_location_id: toId, date_from: dateFrom, date_to: dateTo, page, take: PAGE_SIZE },
-    }),
-    placeholderData: keepPreviousData,
+  const places = (locations.data ?? []).map((l) => ({ value: String(l.id), label: l.name }))
+  const [params, setParams] = useSearchParams()
+  const [exporting, setExporting] = useState(false)
+  const viewing = params.get('ver') ? Number(params.get('ver')) : null
+  const g = useGrid<TransferSummary>({
+    id: 'transfers', queryKey: ['transfers'], path: '/transfers', columns: columns(places), sort: '-date', period: 'date',
+    quick: [{ key: 'place', label: 'Origen o destino', hint: 'Movimientos que salen o llegan a este lugar', filter: { kind: 'list', param: 'location_id', options: places, all: 'Todos los lugares' } }],
   })
+  const exportExcel = async () => {
+    setExporting(true)
+    try {
+      toast.success('Excel descargado', await downloadFile('/transfers/export.xlsx', g.query))
+    } catch (e) {
+      toast.error('No se pudo exportar', e instanceof Error ? e.message : undefined)
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <>
       <PageHeader title="Movimientos de stock" actions={can([UI.movimientos], 'add') && <Link to="/compras/movimientos/nuevo"><Button><Plus size={16} /> Nuevo movimiento</Button></Link>} />
-      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_1fr_1fr_auto_auto_auto]">
-        <div className="relative sm:col-span-2 lg:col-span-1">
-          <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
-          <Input className="pl-9" placeholder="Producto, código o nota…" value={search} onChange={(e) => reset(setSearch)(e.target.value)} />
-        </div>
-        <Select value={fromId} onChange={(e) => reset(setFromId)(e.target.value)} aria-label="Origen">
-          <option value="">Origen: todos</option>
-          {locations.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </Select>
-        <Select value={toId} onChange={(e) => reset(setToId)(e.target.value)} aria-label="Destino">
-          <option value="">Destino: todos</option>
-          {locations.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </Select>
-        <Input type="date" value={dateFrom} onChange={(e) => reset(setDateFrom)(e.target.value)} aria-label="Desde" title="Desde" />
-        <Input type="date" value={dateTo} onChange={(e) => reset(setDateTo)(e.target.value)} aria-label="Hasta" title="Hasta" />
-        {(search || fromId || toId || dateFrom || dateTo) ? (
-          <Button variant="secondary" onClick={() => { setSearch(''); setFromId(''); setToId(''); setDateFrom(''); setDateTo(''); setPage(1) }}>
-            <X size={15} /> Limpiar
-          </Button>
-        ) : <span className="hidden lg:block" />}
-      </div>
-      <ErrorBox error={list.error} />
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
-        <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
-            <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Fecha</th><th className="px-3 py-2">Origen</th><th className="w-6" /><th className="px-3 py-2">Destino</th>
-              <th className="px-3 py-2 text-right">Productos</th>
-              <th className="px-3 py-2">Nota</th><th className="px-3 py-2">Registrado por</th><th className="w-10" /></tr>
-          </thead>
-          <tbody className={list.isFetching ? 'opacity-60' : ''}>
-            {list.data?.data.map((t) => (
-              <tr key={t.id} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50" onClick={() => setViewing(t.id)}>
-                <td className="px-3 py-2 text-xs text-slate-500">{t.id}</td>
-                <td className="px-3 py-2 whitespace-nowrap">{t.date ? fmtDate(t.date) : '—'}</td>
-                <td className="px-3 py-2 text-slate-700">{t.from_location_name}</td>
-                <td className="w-6 text-slate-400 max-sm:hidden!"><ArrowRight size={13} /></td>
-                <td className="px-3 py-2 font-medium">{t.to_location_name}</td>
-                <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" title={`${t.items ?? 0} producto(s), ${t.units ?? 0} unidad(es)`}>
-                  {t.units ?? 0} <span className="text-xs text-slate-500">und.</span>{(t.items ?? 0) > 1 && <span className="ml-1 text-xs text-slate-400">· {t.items} prod.</span>}
-                </td>
-                <td className="max-w-md truncate px-3 py-2 text-slate-600" title={t.note ?? ''}>{t.note || '—'}</td>
-                <td className="px-3 py-2 text-slate-600">{t.add_by ?? '—'}</td>
-                <td className="px-3 py-2 text-slate-400"><Eye size={15} /></td>
-              </tr>
-            ))}
-            {list.data?.data.length === 0 && <EmptyRow cols={9}>No hay movimientos con esos filtros.</EmptyRow>}
-            {list.isPending && <SkeletonRows cols={9} />}
-          </tbody>
-        </table>
-        <Pager page={page} total={list.data?.total ?? 0} pageSize={PAGE_SIZE} onPage={setPage} noun={['movimiento', 'movimientos']} />
-      </div>
-      {viewing !== null && <TransferDetail id={viewing} onClose={() => setViewing(null)} />}
+      <Grid g={g} label="Movimientos de stock" noun={['movimiento', 'movimientos']} placeholder="Producto, código, serie, nota o ID"
+        onOpen={(t) => setParams({ ver: String(t.id) })} openHint="Ver el movimiento" empty="Todavía no hay movimientos."
+        more={<MoreMenu items={[{ label: exporting ? 'Exportando…' : 'Exportar a Excel', icon: <FileSpreadsheet size={15} />, onClick: exportExcel, disabled: exporting || !g.total }]} />} />
+      {viewing !== null && <TransferDetail id={viewing} onClose={() => setParams({})} />}
     </>
   )
 }

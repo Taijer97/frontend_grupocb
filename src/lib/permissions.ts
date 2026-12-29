@@ -10,7 +10,7 @@ export const UI = {
   eliminados: 30, usuarios: 21, roles: 27, permisos: 29, convenios: 34,
   procesarPagos: 24, repPorCobrar: 23, periodos: 39,
   stockAlmacenes: 35, stockTiendas: 36, monitoreo: 38,
-  boleta: 19, factura: 41, comprobantes: 43, emisionConfig: 51, prestamos: 48, prestamosPagos: 49, reestructuracion: 50,
+  boleta: 19, factura: 41, comprobantes: 43, emisionConfig: 51, prestamos: 48, prestamosPagos: 49, prestamosDeuda: 52, prestamosAplazamiento: 53,
   importar: 40, menuInicio: 2, tiendasAdmin: 25, almacenesAdmin: 26, comisiones: 60, gastos: 61, estadoApartados: 63, auditoria: 64,
 } as const
 

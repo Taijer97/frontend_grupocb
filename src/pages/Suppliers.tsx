@@ -1,32 +1,47 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Badge, Button, ConfirmDialog, EmptyRow, ErrorBox, Field, Input, Modal, PageHeader, Pager, useDebounced } from '../components/ui'
+import { Badge, Button, ConfirmDialog, ErrorBox, Field, Input, Modal, PageHeader } from '../components/ui'
 import UbigeoPicker from '../components/UbigeoPicker'
 import { ApiError, api } from '../lib/api'
-import type { ApiList, Supplier, SupplierInput, Ubigeo } from '../lib/types'
+import type { Supplier, SupplierInput, Ubigeo } from '../lib/types'
 import { toast } from '../lib/toast'
 import { UI, useCan } from '../lib/permissions'
+import Grid, { Cut } from '../components/Grid'
+import { useGrid, type GridCol, type QuickFilter } from '../lib/useGrid'
 
-const PAGE_SIZE = 25
 const empty: SupplierInput = {
   ubigeo_id: null, name: '', idn: '', city: '', address: null, phone: null, phonemobile: null, email: null, web: null, other: null, active: true,
 }
 
+const COLUMNS: GridCol<Supplier>[] = [
+  { key: 'idn', label: 'RUC / DNI', width: 'w-32', filter: { kind: 'text', param: 'idn', numeric: true }, cell: (s) => <span className="font-mono text-xs">{s.idn}</span> },
+  { key: 'name', label: 'Nombre', title: true, filter: { kind: 'text', param: 'name' }, cell: (s) => <span className="font-medium text-slate-800">{s.name}</span> },
+  { key: 'city', label: 'Ubicación', filter: { kind: 'text', param: 'city', placeholder: 'Ciudad o distrito…' }, cell: (s) => s.city || s.ubigeo?.label || '—' },
+  { key: 'address', label: 'Dirección', hidden: true, filter: { kind: 'text', param: 'address' }, cell: (s) => <Cut text={s.address} /> },
+  { key: 'phone', label: 'Teléfono', filter: { kind: 'text', param: 'phone' }, cell: (s) => s.phonemobile || s.phone || '—' },
+  { key: 'email', label: 'Correo', hidden: true, filter: { kind: 'text', param: 'email' }, cell: (s) => <Cut text={s.email} /> },
+  { key: 'state', label: 'Estado', cell: (s) => <Badge ok={s.active !== false}>{s.active !== false ? 'Activo' : 'Inactivo'}</Badge> },
+]
+const QUICK: QuickFilter[] = [
+  { key: 'active', label: 'Estado', filter: { kind: 'list', param: 'active', options: [{ value: 'true', label: 'Activos' }, { value: 'false', label: 'Inactivos' }], all: 'Todos los estados' } },
+]
+
 export default function Suppliers() {
   const can = useCan()
   const qc = useQueryClient()
-  const [search, setSearch] = useState('')
-  const q = useDebounced(search.trim())
-  const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<Supplier | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Supplier | null>(null)
-
-  const list = useQuery({
-    queryKey: ['suppliers', { q, page }],
-    queryFn: () => api<ApiList<Supplier>>('/suppliers', { query: { q, page, take: PAGE_SIZE } }),
-    placeholderData: keepPreviousData,
-  })
+  const actions: GridCol<Supplier> = {
+    key: 'actions', label: '', action: true,
+    cell: (s) => (
+      <div className="flex justify-end gap-1">
+        {can([UI.proveedores], 'edit') && <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(s)} title="Editar" aria-label={`Editar ${s.name}`}><Pencil size={15} /></button>}
+        {can([UI.proveedores], 'delete') && <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setDeleting(s)} title="Eliminar" aria-label={`Eliminar ${s.name}`}><Trash2 size={15} /></button>}
+      </div>
+    ),
+  }
+  const g = useGrid<Supplier>({ id: 'suppliers', queryKey: ['suppliers'], path: '/suppliers', columns: [...COLUMNS, actions], quick: QUICK, sort: 'name' })
   const del = useMutation({
     mutationFn: (id: number) => api(`/suppliers/${id}`, { method: 'DELETE' }),
     onSuccess: () => { toast.success('Proveedor eliminado'); setDeleting(null); qc.invalidateQueries({ queryKey: ['suppliers'] }) },
@@ -35,40 +50,8 @@ export default function Suppliers() {
   return (
     <>
       <PageHeader title="Proveedores" actions={can([UI.proveedores], 'add') && <Button onClick={() => setEditing('new')}><Plus size={16} /> Nuevo proveedor</Button>} />
-      <div className="relative mb-3 max-w-md">
-        <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
-        <Input className="pl-9" placeholder="Buscar por nombre o RUC…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
-      </div>
-      <ErrorBox error={list.error ?? del.error} />
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
-        <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
-            <tr>
-              <th className="px-3 py-2">RUC / DNI</th><th className="px-3 py-2">Nombre</th><th className="px-3 py-2">Ubicación</th>
-              <th className="px-3 py-2">Teléfono</th><th className="px-3 py-2">Estado</th><th className="w-20" />
-            </tr>
-          </thead>
-          <tbody className={list.isFetching ? 'opacity-60' : ''}>
-            {list.data?.data.map((s) => (
-              <tr key={s.id} className="border-t border-slate-100 hover:bg-slate-50">
-                <td className="px-3 py-2 font-mono text-xs">{s.idn}</td>
-                <td className="px-3 py-2 font-medium">{s.name}</td>
-                <td className="px-3 py-2 text-slate-600">{s.city || s.ubigeo?.label}</td>
-                <td className="px-3 py-2">{s.phonemobile || s.phone || '—'}</td>
-                <td className="px-3 py-2"><Badge ok={s.active !== false}>{s.active !== false ? 'Activo' : 'Inactivo'}</Badge></td>
-                <td className="px-3 py-2">
-                  <div className="flex justify-end gap-1">
-                    {can([UI.proveedores], 'edit') && <button className="rounded p-1 text-slate-500 hover:bg-slate-200" onClick={() => setEditing(s)} title="Editar"><Pencil size={15} /></button>}
-                    {can([UI.proveedores], 'delete') && <button className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setDeleting(s)} title="Eliminar"><Trash2 size={15} /></button>}
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {list.data?.data.length === 0 && <EmptyRow cols={6}>Sin resultados.</EmptyRow>}
-          </tbody>
-        </table>
-        <Pager page={page} total={list.data?.total ?? 0} pageSize={PAGE_SIZE} onPage={setPage} noun={['proveedor', 'proveedores']} />
-      </div>
+      <ErrorBox error={del.error} />
+      <Grid g={g} label="Proveedores" noun={['proveedor', 'proveedores']} placeholder="Nombre o RUC" empty="Todavía no hay proveedores." />
       {editing && <SupplierForm item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog open={deleting !== null} message={`¿Eliminar el proveedor "${deleting?.name}"?`}
         onCancel={() => { setDeleting(null); del.reset() }} onConfirm={() => deleting && del.mutate(deleting.id)} busy={del.isPending} />

@@ -1,10 +1,10 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Plus, Search, Trash2, X } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Building2, Plus, Trash2, X } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import RegisterProgress from '../components/RegisterProgress'
 import UbigeoPicker from '../components/UbigeoPicker'
-import { Badge, Button, ConfirmDialog, countActive, EmptyRow, ErrorBox, Field, Input, Modal, MoreFilters, PageHeader, Pager, Select, SkeletonRows, useDebounced } from '../components/ui'
+import { Badge, Button, ConfirmDialog, ErrorBox, Field, Input, Modal, PageHeader, Select, useDebounced } from '../components/ui'
 import { ApiError, api } from '../lib/api'
 import { useAgreements } from '../lib/catalog'
 import { fmtDate, money } from '../lib/format'
@@ -13,8 +13,9 @@ import { useStamped } from '../lib/registerProgress'
 import { toast } from '../lib/toast'
 import { WorkcenterForm } from './Workcenters'
 import { UI, useCan } from '../lib/permissions'
+import Grid, { Cut } from '../components/Grid'
+import { useGrid, type GridCol } from '../lib/useGrid'
 
-const PAGE_SIZE = 50
 const CONDITION: Record<string, { label: string; cls: string }> = {
   A: { label: 'Activo', cls: 'bg-sky-100 text-sky-800' },
   C: { label: 'Cesante', cls: 'bg-orange-100 text-orange-800' },
@@ -27,24 +28,34 @@ function Condition({ code }: { code: string | null }) {
   return c ? <span className={`rounded px-1.5 py-0.5 text-[0.6875rem] font-semibold ${c.cls}`}>{c.label}</span> : <span className="text-slate-400">—</span>
 }
 
+const amount = (v: string | null) => (v ? money(v, '') : '—')
+const range = (key: string, integer?: boolean) => ({ kind: 'range' as const, min: `${key}_min`, max: `${key}_max`, integer })
+const COLUMNS: GridCol<TeacherRow>[] = [
+  { key: 'name', label: 'Apellidos y nombres', title: true, filter: { kind: 'text', param: 'name' }, cell: (t) => <span className="font-medium text-slate-800">{t.fullname}</span> },
+  { key: 'dni', label: 'DNI', filter: { kind: 'text', param: 'dni', numeric: true }, cell: (t) => <span className="font-mono text-xs">{t.dni}</span> },
+  { key: 'codmod', label: 'Cód. modular', filter: { kind: 'text', param: 'codmod', numeric: true }, cell: (t) => <span className="font-mono text-xs">{t.codmod ?? '—'}</span> },
+  { key: 'agreement', label: 'Convenio', cell: (t) => <span className="text-xs text-slate-600">{t.agreement ?? '—'}</span> },
+  { key: 'workcenter', label: 'Institución', filter: { kind: 'text', param: 'workcenter' }, cell: (t) => <Cut text={t.workcenter} max="sm:max-w-44" /> },
+  { key: 'income', label: 'Ingresos', align: 'right', hidden: true, filter: range('income'), cell: (t) => amount(t.income) },
+  { key: 'netincome', label: 'Desc.', align: 'right', hidden: true, filter: range('netincome'), cell: (t) => amount(t.netincome) },
+  { key: 'creditlimit', label: 'Liquidez', align: 'right', filter: range('creditlimit'), cell: (t) => <span className={Number(t.creditlimit) < 0 ? 'text-red-600' : ''}>{amount(t.creditlimit)}</span> },
+  { key: 'credits', label: 'Créditos', align: 'right', filter: range('credits', true), cell: (t) => t.credits || '—' },
+  { key: 'state', label: 'Condición', cell: (t) => <Condition code={t.condition} /> },
+]
+
 export default function Teachers() {
   const can = useCan()
   const agreements = useAgreements()
   const [params, setParams] = useSearchParams()
-  const [search, setSearch] = useState('')
-  const q = useDebounced(search.trim())
-  const [agreementId, setAgreementId] = useState('')
-  const [condition, setCondition] = useState('')
-  const [customers, setCustomers] = useState('')
-  const [page, setPage] = useState(1)
   const workcenterId = params.get('institucion') ?? ''
   const viewing = params.get('ver')
-  const list = useQuery({
-    queryKey: ['teachers', { q, agreementId, condition, customers, workcenterId, page }],
-    queryFn: () => api<ApiList<TeacherRow>>('/teachers', {
-      query: { q, agreement_id: agreementId, condition, is_customer: customers, workcenter_id: workcenterId, page, take: PAGE_SIZE },
-    }),
-    placeholderData: keepPreviousData,
+  const g = useGrid<TeacherRow>({
+    id: 'teachers', queryKey: ['teachers'], path: '/teachers', columns: COLUMNS, sort: 'name', extra: { workcenter_id: workcenterId },
+    quick: [
+      { key: 'agreement_id', label: 'Convenio', filter: { kind: 'list', param: 'agreement_id', options: (agreements.data ?? []).map((a) => ({ value: String(a.id), label: a.shortname ?? a.name })), all: 'Todos los convenios' } },
+      { key: 'condition', label: 'Condición laboral', filter: { kind: 'list', param: 'condition', options: [{ value: 'A', label: 'Activos' }, { value: 'C', label: 'Cesantes' }, { value: 'U', label: 'Desconocida' }], all: 'Toda condición' } },
+      { key: 'customers', label: 'Clientes', filter: { kind: 'list', param: 'is_customer', options: [{ value: 'true', label: 'Solo clientes' }, { value: 'false', label: 'Sin créditos' }], all: 'Clientes y no' } },
+    ],
   })
   const open = (id: string) => setParams((p) => { p.set('ver', id); return p })
   const close = () => setParams((p) => { p.delete('ver'); return p })
@@ -53,62 +64,14 @@ export default function Teachers() {
     <>
       <PageHeader title="Docentes" subtitle="Socios de la cooperativa: datos personales, laborales y de convenio para el descuento por planilla."
         actions={can([UI.docentes], 'add') && <Button data-tour="docente-nuevo" onClick={() => open('nuevo')}><Plus size={16} /> Nuevo docente</Button>} />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div data-tour="docente-buscar" className="relative w-full max-w-md">
-          <Search size={16} className="absolute top-2.5 left-3 text-slate-400" />
-          <Input className="pl-9" placeholder="Nombre, DNI o código modular…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
-        </div>
-        <MoreFilters active={countActive(agreementId, condition, customers)}>
-          <Select className="w-auto" value={agreementId} onChange={(e) => { setAgreementId(e.target.value); setPage(1) }} aria-label="Convenio">
-            <option value="">Todos los convenios</option>
-            {agreements.data?.map((a) => <option key={a.id} value={a.id}>{a.shortname}</option>)}
-          </Select>
-          <Select className="w-auto" value={condition} onChange={(e) => { setCondition(e.target.value); setPage(1) }} aria-label="Condición laboral">
-            <option value="">Toda condición</option><option value="A">Activos</option><option value="C">Cesantes</option><option value="U">Desconocida</option>
-          </Select>
-          <Select className="w-auto" value={customers} onChange={(e) => { setCustomers(e.target.value); setPage(1) }} aria-label="Clientes">
-            <option value="">Clientes y no clientes</option><option value="true">Solo clientes</option><option value="false">Sin créditos</option>
-          </Select>
-        </MoreFilters>
-        {workcenterId && (
-          <button className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700"
-            onClick={() => setParams((p) => { p.delete('institucion'); return p })}>
-            <Building2 size={13} /> Institución {workcenterId} <X size={13} />
-          </button>
-        )}
-      </div>
-      <ErrorBox error={list.error} />
-      <div data-tour="docente-lista" className="overflow-x-auto rounded-xl border border-slate-200 bg-surface shadow-card">
-        <table className="rtable w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-[0.6875rem] font-semibold tracking-wide text-slate-500 uppercase">
-            <tr>
-              <th className="px-3 py-2">Apellidos y nombres</th><th className="px-3 py-2">DNI</th><th className="px-3 py-2">Cód. modular</th>
-              <th className="px-3 py-2">Convenio</th><th className="px-3 py-2">Institución</th>
-              <th className="px-3 py-2 text-right">Ingresos</th><th className="px-3 py-2 text-right">Desc.</th><th className="px-3 py-2 text-right">Liquidez</th>
-              <th className="px-3 py-2 text-right">Créditos</th><th className="px-3 py-2">Condición</th>
-            </tr>
-          </thead>
-          <tbody className={list.isFetching ? 'opacity-60' : ''}>
-            {list.isPending && <SkeletonRows cols={10} />}
-            {list.data?.data.map((t) => (
-              <tr key={t.id} onClick={() => open(String(t.id))} className="cursor-pointer border-t border-slate-100 hover:bg-brand-50/60">
-                <td className="px-3 py-2 font-medium">{t.fullname}</td>
-                <td className="px-3 py-2 font-mono text-xs">{t.dni}</td>
-                <td className="px-3 py-2 font-mono text-xs">{t.codmod ?? '—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-600">{t.agreement}</td>
-                <td className="max-w-56 truncate px-3 py-2 text-slate-600" title={t.workcenter ?? ''}>{t.workcenter ?? '—'}</td>
-                <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{t.income ? money(t.income, '') : '—'}</td>
-                <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{t.netincome ? money(t.netincome, '') : '—'}</td>
-                <td className={`px-3 py-2 text-right tabular-nums whitespace-nowrap ${Number(t.creditlimit) < 0 ? 'text-red-600' : ''}`}>{t.creditlimit ? money(t.creditlimit, '') : '—'}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{t.credits || '—'}</td>
-                <td className="px-3 py-2"><Condition code={t.condition} /></td>
-              </tr>
-            ))}
-            {list.data?.data.length === 0 && <EmptyRow cols={10}>Sin resultados.</EmptyRow>}
-          </tbody>
-        </table>
-        <Pager page={page} total={list.data?.total ?? 0} pageSize={PAGE_SIZE} onPage={setPage} noun={['docente', 'docentes']} />
-      </div>
+      {workcenterId && (
+        <button className="mb-2 inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700"
+          onClick={() => setParams((p) => { p.delete('institucion'); return p })}>
+          <Building2 size={13} /> Institución {workcenterId} <X size={13} />
+        </button>
+      )}
+      <Grid g={g} label="Docentes" noun={['docente', 'docentes']} placeholder="Nombre, DNI o código modular" onOpen={(t) => open(String(t.id))} openHint="Abrir su ficha"
+        empty="Todavía no hay docentes." tour="docente-lista" searchTour="docente-buscar" />
       {viewing && (viewing !== 'nuevo' || can([UI.docentes], 'add')) && <TeacherEditor key={viewing} id={viewing === 'nuevo' ? null : Number(viewing)} onClose={close} onCreated={(id) => open(String(id))} />}
     </>
   )

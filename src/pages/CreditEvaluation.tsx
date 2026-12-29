@@ -24,12 +24,24 @@ export interface Boleta {
   ingresos: Concept[]; descuentos: Concept[]
   total_ingresos: string; total_descuentos: string; neto_pagar: string
 }
-interface OpenCredit { id: number; contract: string; agreement: string | null; date: string; amount: string; debt: string; installment_amount: string | null; next_installment_date: string | null }
+interface OpenCredit { id: number; contract: string; agreement: string | null; date: string; amount: string; debt: string; installment_amount: string | null; next_installment_date: string | null; progress: CreditProgress | null }
+interface CreditProgress {
+  store: string | null; salesman: string | null; paymentmethod: string | null; financed: string; installments: number; pending: number; carried: number
+  paid_amount: string; overdue_count: number; overdue_amount: string; overdue_since: string | null; last_installment_date: string | null
+  last_payment_date: string | null; last_payment_amount: string | null
+}
+interface CreditRecord { total: number; open: number; paid: number; refinanced: number; since: string | null; last_payment_date: string | null; last_payment_amount: string | null }
+interface LoanBrief { id: number; code: string | null; status: string | null; debt: string; monthly: string; overdue: number; next_due: string | null }
 export interface EvalRow { id: number; period: string; status: Status; capacity: string; cb_discount: string; available: string; system_quota: string; note: string | null; add_by: string | null; add_time: string }
 interface CustomerEval {
   dni: string
-  customer: { id: number; name: string; agreement: string | null; workcenter: string | null; appointment: string | null; income: string | null; net_income: string | null; credit_limit: string | null; phone: string | null } | null
+  customer: {
+    id: number; name: string; agreement: string | null; workcenter: string | null; workcenter_place: string | null; appointment: string | null
+    condition: string | null; modular_code: string | null; income: string | null; net_income: string | null; credit_limit: string | null
+    phones: string[]; email: string | null; birthday: string | null; age: number | null; address: string | null; place: string | null
+  } | null
   credits: OpenCredit[]; system_quota: string; total_debt: string; history: EvalRow[]
+  record: CreditRecord | null; loans: LoanBrief[]
 }
 export type Status = 'APROBADO' | 'REDUCIR' | 'SIN_LIQUIDEZ'
 export type Line = { concepto: string; monto: string; motivo: string }
@@ -45,7 +57,7 @@ export interface Result {
 
 const STATUS: Record<Status, { label: string; cls: string; icon: ReactNode }> = {
   APROBADO: { label: 'Aprobado: tiene liquidez', cls: 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200', icon: <CheckCircle2 size={22} /> },
-  REDUCIR: { label: 'Solo reduciendo la cuota', cls: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200', icon: <AlertTriangle size={22} /> },
+  REDUCIR: { label: 'Solo reduciendo la cuota', cls: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-800', icon: <AlertTriangle size={22} /> },
   SIN_LIQUIDEZ: { label: 'Sin liquidez', cls: 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200', icon: <XCircle size={22} /> },
 }
 /** Evaluación guardada: `result` es el de ese día, con la cuota y la fecha de entonces. */
@@ -55,7 +67,7 @@ export interface SavedPlan {
   amount: string; discount: string; net: string; months: number; refinance: boolean; carried: string; total: string; quota: string; limit: string; fits: boolean
   credits: { contract: string; debt: string; installment_amount: string }[]
 }
-type ListRow = EvalRow & { dni: string; customer_name: string }
+type ListRow = EvalRow & { dni: string; customer_name: string; can_delete: boolean }
 
 export const STATUS_SHORT: Record<Status, string> = { APROBADO: 'Aprobado', REDUCIR: 'Reducir cuota', SIN_LIQUIDEZ: 'Sin liquidez' }
 
@@ -155,7 +167,7 @@ export default function CreditEvaluation() {
             onChange={(e) => setDniInput(e.target.value.replace(/\D/g, ''))} className="tabular-nums" />
         </Field>
         <Button type="submit" disabled={dniInput.length !== 8}><Search size={15} /> Buscar</Button>
-        {(dni || boleta) && <Button type="button" variant="secondary" onClick={() => { reset(); goDni('') }}>Nueva evaluación</Button>}
+        {(dni || boleta || viewing) && <Button type="button" variant="secondary" onClick={() => { reset(); goDni('') }}>Nueva evaluación</Button>}
       </form>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -166,7 +178,12 @@ export default function CreditEvaluation() {
               : cust.error ? <ErrorBox error={cust.error} />
               : c && <CustomerPanel c={c} onOpen={openSaved} savedId={savedId} />}
           </Section>
-          <div data-tour="eval-boleta"><BoletaReader onRead={onBoleta} hasBoleta={!!boleta} dni={dni} name={c?.customer?.name ?? ''} /></div>
+          {/* Con una evaluación abierta no se lee otra boleta (tampoco con Ctrl+V): primero «Nueva evaluación» */}
+          <div data-tour="eval-boleta">
+            {viewing || boleta
+              ? <p className="px-1 text-xs text-slate-500">Para leer otra boleta, pulsa «Nueva evaluación».</p>
+              : <BoletaReader onRead={onBoleta} dni={dni} name={c?.customer?.name ?? ''} />}
+          </div>
         </div>
 
         <div data-tour="eval-resultado" ref={resultRef} className="scroll-mt-4 space-y-4">
@@ -223,12 +240,22 @@ export default function CreditEvaluation() {
 
 /** Últimas evaluaciones guardadas; quien no ve todas las tiendas, solo las suyas. */
 function Recent({ onOpen }: { onOpen: (id: number, dni: string) => void }) {
+  const qc = useQueryClient()
   const [text, setText] = useState('')
+  const [removing, setRemoving] = useState<ListRow | null>(null)
   const q = useDebounced(text.trim())
   const rows = useQuery({
     queryKey: ['credit-evaluations', q],
     queryFn: () => api<{ data: ListRow[] }>('/credit-evaluations', { query: { q: q || undefined, limit: 20 } }).then((r) => r.data),
     placeholderData: (prev) => prev,
+  })
+  const remove = useMutation({
+    mutationFn: (h: ListRow) => api(`/credit-evaluations/${h.id}`, { method: 'DELETE' }),
+    onSuccess: (_, h) => { setRemoving(null); toast.success('Evaluación eliminada', h.customer_name || `DNI ${h.dni}`) },
+    onSettled: () => { // también si falló: quizá otra persona ya la había eliminado
+      qc.invalidateQueries({ queryKey: ['credit-evaluations'] })
+      qc.invalidateQueries({ queryKey: ['credit-eval'] })
+    },
   })
   return (
     <Section title="Últimas evaluaciones">
@@ -238,8 +265,8 @@ function Recent({ onOpen }: { onOpen: (id: number, dni: string) => void }) {
       {rows.data?.length === 0 && <p className="py-3 text-sm text-slate-500">{q ? 'Ninguna coincide con la búsqueda.' : 'Aún no hay evaluaciones guardadas. Escribe el DNI de un socio para hacer la primera.'}</p>}
       <ul className="divide-y divide-slate-100 text-sm">
         {rows.data?.map((h) => (
-          <li key={h.id}>
-            <button type="button" onClick={() => onOpen(h.id, h.dni)} className="flex w-full items-center gap-3 rounded-lg px-1 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-500/10">
+          <li key={h.id} className="flex items-center gap-1">
+            <button type="button" onClick={() => onOpen(h.id, h.dni)} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-500/10">
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{h.customer_name || `DNI ${h.dni}`}</span>
                 <span className="block truncate text-xs text-slate-500">DNI {h.dni} · {fmtDateTime(h.add_time)} · {h.add_by}</span>
@@ -248,11 +275,30 @@ function Recent({ onOpen }: { onOpen: (id: number, dni: string) => void }) {
                 <StatusChip status={h.status} />
                 <span className="mt-0.5 block text-xs text-slate-500 tabular-nums">disp. {money(h.available)}</span>
               </span>
-              <ChevronRight size={16} className="shrink-0 text-slate-400" />
+              <ChevronRight size={16} className="shrink-0 text-slate-400 max-sm:hidden" />
             </button>
+            {h.can_delete && (
+              <button type="button" title="Eliminar evaluación" aria-label={`Eliminar la evaluación de ${h.customer_name || h.dni}`} onClick={() => { remove.reset(); setRemoving(h) }}
+                className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-rose-600 max-sm:p-2.5"><Trash2 size={16} /></button>
+            )}
           </li>
         ))}
       </ul>
+      {removing && (
+        <Modal open title="¿Eliminar la evaluación?" onClose={() => !remove.isPending && setRemoving(null)}
+          footer={<>
+            <Button variant="secondary" disabled={remove.isPending} onClick={() => setRemoving(null)}>Cancelar</Button>
+            <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(removing)}><Trash2 size={15} /> {remove.isPending ? 'Eliminando…' : 'Sí, eliminar'}</Button>
+          </>}>
+          <ErrorBox error={remove.error} />
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
+            <div className="flex items-start justify-between gap-2"><b className="min-w-0">{removing.customer_name || `DNI ${removing.dni}`}</b><StatusChip status={removing.status} /></div>
+            <div className="text-xs text-slate-500">DNI {removing.dni} · {removing.period ? `boleta de ${removing.period.toLowerCase()}` : 'boleta sin periodo'}</div>
+            <div className="text-xs text-slate-500">Guardada el {fmtDateTime(removing.add_time)}{removing.add_by && ` por ${removing.add_by}`}</div>
+          </div>
+          <p className="mt-3 text-sm text-slate-600">Se borra con su boleta y su nota, y ya no podrás imprimir sus hojas. No se puede recuperar. Los créditos del socio no cambian.</p>
+        </Modal>
+      )}
     </Section>
   )
 }
@@ -270,48 +316,81 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
   )
 }
 
+const CONDITION: Record<string, string> = { A: 'Activo', C: 'Cesante' }
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
 function CustomerPanel({ c, onOpen, savedId }: { c: CustomerEval; onOpen: (id: number) => void; savedId: number }) {
+  const canGo = useCanGo()
+  const p = c.customer, rec = c.record
+  const late = c.credits.reduce((t, x) => t + Number(x.progress?.overdue_amount ?? 0), 0)
+  const loanMonthly = c.loans.reduce((t, x) => t + Number(x.monthly), 0)
   return (
-    <div className="space-y-3 text-sm">
-      {c.customer ? (
+    <div className="space-y-4 text-sm">
+      {p ? (
         <div>
-          <div className="font-semibold">{c.customer.name}</div>
-          <div className="text-xs text-slate-500">
-            DNI {c.dni}{c.customer.agreement && ` · ${c.customer.agreement}`}{c.customer.workcenter && ` · ${c.customer.workcenter}`}
-            {c.customer.appointment && ` · ${c.customer.appointment}`}
-          </div>
-          {(c.customer.income || c.customer.credit_limit) && (
-            <div className="mt-1 text-xs text-slate-500">Padrón: ingresos {money(c.customer.income)} · liquidez {money(c.customer.credit_limit)}</div>
-          )}
+          <div className="font-semibold">{p.name}</div>
+          <div className="text-xs text-slate-500">DNI {c.dni}{p.age != null && ` · ${p.age} años`}{p.condition && CONDITION[p.condition] && ` · ${CONDITION[p.condition]}`}</div>
+          <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+            <Info label="Convenio" value={p.agreement} />
+            <Info label="Cargo" value={p.appointment} />
+            <Info label="Centro de trabajo" value={p.workcenter} sub={p.workcenter_place} wide />
+            <Info label="Teléfono" value={p.phones.join(' · ')} />
+            <Info label="Código modular" value={p.modular_code} />
+            <Info label="Dirección" value={p.address} sub={p.place} wide />
+            <Info label="Correo" value={p.email} wide />
+            {(Number(p.income) > 0 || Number(p.credit_limit) > 0) && (
+              <Info label="Según el padrón" value={`Ingresos ${money(p.income)} · neto ${money(p.net_income)} · liquidez ${money(p.credit_limit)}`} wide />
+            )}
+          </dl>
         </div>
       ) : <p className="text-slate-600">No está registrado como socio: no tiene créditos con la cooperativa.</p>}
 
+      {rec && rec.total > 0 && (
+        <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-500/10">
+          <div><b className="text-slate-800">{plural(rec.total, 'contrato')}</b>{rec.since && ` desde ${rec.since.slice(0, 4)}`}: {[
+            rec.open && plural(rec.open, 'vigente'), rec.paid && plural(rec.paid, 'pagado'), rec.refinanced && plural(rec.refinanced, 'refinanciado'),
+          ].filter(Boolean).join(', ')}.</div>
+          <div>{rec.last_payment_date ? <>Último pago: {money(rec.last_payment_amount)} el {fmtDate(rec.last_payment_date)}.</> : 'Todavía no registra pagos.'}</div>
+        </div>
+      )}
+
       {c.credits.length > 0 ? (
-        <>
-          <table className="w-full text-xs">
-            <thead className="text-left text-[0.6875rem] text-slate-500 uppercase">
-              <tr><th className="py-1">Contrato</th><th className="py-1 text-right">Cuota</th><th className="py-1 text-right">Saldo</th></tr>
-            </thead>
-            <tbody>
-              {c.credits.map((x) => (
-                <tr key={x.id} className="border-t border-slate-100">
-                  <td className="py-1.5"><span className="font-medium">{x.contract}</span>
-                    <div className="text-slate-500">{x.agreement ?? '—'} · {fmtDate(x.date)}</div></td>
-                  <td className="py-1.5 text-right tabular-nums">{money(x.installment_amount)}</td>
-                  <td className="py-1.5 text-right tabular-nums">{money(x.debt)}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot className="border-t border-slate-300 font-semibold">
-              <tr><td className="py-1.5">Total</td><td className="py-1.5 text-right tabular-nums">{money(c.system_quota)}</td><td className="py-1.5 text-right tabular-nums">{money(c.total_debt)}</td></tr>
-            </tfoot>
-          </table>
-        </>
-      ) : c.customer && <p className="text-slate-600">Sin créditos con saldo.</p>}
+        <div>
+          <SubTitle>Créditos vigentes</SubTitle>
+          <div className="grid grid-cols-3 gap-2 max-sm:gap-1.5">
+            <Stat label="Paga al mes" value={money(c.system_quota)} />
+            <Stat label="Debe" value={money(c.total_debt)} />
+            <Stat label="Vencido" value={late > 0 ? money(late) : 'Nada'} bad={late > 0} />
+          </div>
+          <ul className="mt-2 space-y-2">
+            {c.credits.map((x) => <CreditCard key={x.id} x={x} link={canGo('/creditos')} />)}
+          </ul>
+        </div>
+      ) : p && <p className="text-slate-600">Sin créditos con saldo.</p>}
+
+      {c.loans.length > 0 && (
+        <div>
+          <SubTitle>Préstamos personales</SubTitle>
+          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-xs">
+            {c.loans.map((x) => (
+              <li key={x.id} className="flex items-start justify-between gap-3 px-3 py-2">
+                <span className="min-w-0">
+                  {canGo('/prestamos') ? <Link to={`/prestamos?ver=${x.id}`} target="_blank" className="font-medium text-brand-700 hover:underline">PP {x.code ?? x.id}</Link> : <span className="font-medium">PP {x.code ?? x.id}</span>}
+                  <span className="block text-slate-500">Cuota {money(x.monthly)}</span>
+                  {x.overdue > 0 ? <span className="block text-rose-700 dark:text-rose-300">{plural(x.overdue, 'cuota vencida', 'cuotas vencidas')}{x.next_due && ` desde el ${fmtDate(x.next_due)}`}</span>
+                    : x.next_due && <span className="block text-slate-500">Próxima cuota: {fmtDate(x.next_due)}</span>}
+                </span>
+                <span className="shrink-0 text-right font-medium tabular-nums">{money(x.debt)}<span className="block font-normal text-slate-500">saldo</span></span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-xs text-slate-500">{loanMonthly > 0 && <>Suman {money(loanMonthly)} al mes. </>}El resultado no los resta aparte: solo cuentan si ya salen como descuento en la boleta.</p>
+        </div>
+      )}
 
       {c.history.length > 0 && (
         <div>
-          <div className="mb-1 text-xs font-semibold text-slate-500 uppercase">Evaluaciones anteriores</div>
+          <SubTitle>Evaluaciones anteriores</SubTitle>
           <ul className="divide-y divide-slate-100 text-xs">
             {c.history.map((h) => (
               <li key={h.id}>
@@ -330,9 +409,67 @@ function CustomerPanel({ c, onOpen, savedId }: { c: CustomerEval; onOpen: (id: n
   )
 }
 
+const SubTitle = ({ children }: { children: ReactNode }) => <div className="mb-1.5 text-xs font-semibold text-slate-500 uppercase">{children}</div>
+
+function Info({ label, value, sub, wide }: { label: string; value: string | null; sub?: string | null; wide?: boolean }) {
+  if (!value && !sub) return null
+  return (
+    <div className={`min-w-0 ${wide ? 'col-span-2' : ''}`}>
+      <dt className="text-slate-500">{label}</dt>
+      <dd className="font-medium break-words">{value || '—'}{sub && <span className="block font-normal text-slate-500">{sub}</span>}</dd>
+    </div>
+  )
+}
+
+function Stat({ label, value, bad }: { label: string; value: string; bad?: boolean }) {
+  return (
+    <div className="min-w-0 rounded-lg border border-slate-200 px-2.5 py-1.5 max-sm:px-2">
+      <div className="text-xs text-slate-500">{label}</div>
+      <div className={`font-semibold tabular-nums max-sm:text-xs ${bad ? 'text-rose-700 dark:text-rose-300' : ''}`}>{value}</div>
+    </div>
+  )
+}
+
+/** Un contrato vigente: cuota y saldo, cuánto lleva pagado y si está atrasado. */
+function CreditCard({ x, link }: { x: OpenCredit; link: boolean }) {
+  const p = x.progress
+  const financed = Number(p?.financed ?? 0)
+  const done = financed > 0 ? Math.min(100, Math.max(0, Math.round((1 - Number(x.debt) / financed) * 100))) : 0
+  const late = (p?.overdue_count ?? 0) > 0
+  return (
+    <li className="rounded-lg border border-slate-200 px-3 py-2 text-xs">
+      <div className="flex items-start justify-between gap-3">
+        <span className="min-w-0">
+          {link ? <Link to={`/creditos?ver=${x.id}`} target="_blank" className="text-sm font-medium text-brand-700 hover:underline">{x.contract}</Link> : <span className="text-sm font-medium">{x.contract}</span>}
+          <span className="block text-slate-500">{[x.agreement, fmtDate(x.date), p?.store].filter(Boolean).join(' · ')}</span>
+        </span>
+        <span className="shrink-0 text-right tabular-nums"><b className="text-sm">{money(x.debt)}</b><span className="block text-slate-500">saldo</span></span>
+      </div>
+      {p && (
+        <>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200" role="img" aria-label={`Avance: ${done} %`}>
+            <div className="h-full rounded-full bg-brand-600" style={{ width: `${done}%` }} />
+          </div>
+          <div className="mt-1 flex justify-between gap-2 text-slate-500"><span>Avance {done} % de {money(financed)}</span><span>{plural(p.pending, 'cuota')} por pagar</span></div>
+          <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5">
+            <Info label="Cuota mensual" value={money(x.installment_amount)} sub={`pactado a ${plural(p.installments, 'cuota')}`} />
+            <Info label="Último pago" value={p.last_payment_date ? money(p.last_payment_amount) : 'Ninguno'} sub={p.last_payment_date && fmtDate(p.last_payment_date)} />
+            {!late && <Info label="Próxima cuota" value={x.next_installment_date && fmtDate(x.next_installment_date)} />}
+            <Info label="Última cuota" value={p.last_installment_date && fmtDate(p.last_installment_date)} />
+            <Info label="Forma de pago" value={p.paymentmethod} />
+            <Info label="Vendedor" value={p.salesman} />
+          </dl>
+          {late && <p className="mt-2 rounded-md bg-rose-50 px-2 py-1 text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">{plural(p.overdue_count, 'cuota vencida', 'cuotas vencidas')} por {money(p.overdue_amount)}{p.overdue_since && `, desde el ${fmtDate(p.overdue_since)}`}</p>}
+          {p.carried > 0 && <p className="mt-2 rounded-md bg-amber-50 px-2 py-1 text-amber-800 dark:bg-amber-500/10 dark:text-amber-800">{p.carried === 1 ? 'Una vez' : `${p.carried} veces`} no se cobró la cuota completa y el resto pasó a una cuota adicional</p>}
+        </>
+      )}
+    </li>
+  )
+}
+
 // ---------------------------------------------------------------- lectura de la boleta
 
-function BoletaReader({ onRead, hasBoleta, dni, name }: { onRead: (b: Boleta, pdf: string | null) => void; hasBoleta: boolean; dni: string; name: string }) {
+function BoletaReader({ onRead, dni, name }: { onRead: (b: Boleta, pdf: string | null) => void; dni: string; name: string }) {
   const [manual, setManual] = useState(false)
   const [scan, setScan] = useState(false)
   const [session, setSession] = useState<{ id: string; captcha: string } | null>(null)
@@ -382,7 +519,7 @@ function BoletaReader({ onRead, hasBoleta, dni, name }: { onRead: (b: Boleta, pd
 
   const working = !!busy || start.isPending
   return (
-    <Section title={hasBoleta ? 'Leer otra boleta' : 'Boleta de pago (QR)'}>
+    <Section title="Boleta de pago (QR)">
       <ErrorBox error={start.error} />
       {msg && <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">{msg}</p>}
       <div tabIndex={0} role="button" aria-label="Pega o arrastra la imagen del QR o el PDF de la boleta"

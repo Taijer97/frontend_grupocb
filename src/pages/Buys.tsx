@@ -155,10 +155,10 @@ export default function Buys() {
         placeholder="Proveedor, RUC, N° de comprobante o ID" active={activeCols.length} onFilters={() => setFiltersOpen(true)}
         columns={<ColumnsMenu columns={COLUMNS} prefs={prefs} setPrefs={setPrefs} defaults={DEFAULT_PREFS.cols} />}
         more={<MoreMenu items={[{ label: exporting ? 'Exportando…' : 'Exportar a Excel', icon: <FileSpreadsheet size={15} />, onClick: exportExcel, disabled: exporting || !total }]} />}>
-        <Select value={colFilters.state ?? ''} onChange={(e) => setFilter({ state: e.target.value })} aria-label="Estado">
+        <div className="max-sm:hidden sm:w-48"><Select value={colFilters.state ?? ''} onChange={(e) => setFilter({ state: e.target.value })} aria-label="Estado">
           <option value="">Todos los estados</option>
           {STATES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </Select>
+        </Select></div>
       </GridToolbar>
 
       <div className="flex flex-wrap items-center gap-x-3">

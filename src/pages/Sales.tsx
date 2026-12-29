@@ -167,13 +167,13 @@ export default function Sales() {
         placeholder="Cliente, DNI/RUC, Nº de comprobante o ID" active={activeCols.length} onFilters={() => setFiltersOpen(true)}
         columns={<ColumnsMenu columns={COLUMNS} prefs={prefs} setPrefs={setPrefs} defaults={DEFAULT_PREFS.cols} />}
         more={<MoreMenu items={[{ label: exporting ? 'Exportando…' : 'Exportar a Excel', icon: <FileSpreadsheet size={15} />, onClick: exportExcel, disabled: exporting || !total }]} />}>
-        <Select value={colFilters.due || (colFilters.voucher_type ?? '')} aria-label="Tipo"
+        <div className="max-sm:hidden sm:w-48"><Select value={colFilters.due || (colFilters.voucher_type ?? '')} aria-label="Tipo"
           onChange={(e) => setFilter(['PENDIENTE', 'VENCIDA'].includes(e.target.value) ? { voucher_type: 'I', due: e.target.value } : { voucher_type: e.target.value, due: '' })}>
           <option value="">Todos (con contratos)</option>
           {TYPES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           <option value="PENDIENTE">Facturas por cobrar</option>
           <option value="VENCIDA">Facturas con cuotas vencidas</option>
-        </Select>
+        </Select></div>
       </GridToolbar>
 
       <div className="flex flex-wrap items-center gap-x-3">
