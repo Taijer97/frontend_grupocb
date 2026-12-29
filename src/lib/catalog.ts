@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
+import { useAuth } from './auth'
 import type { ApiList, ApiResponse, Category, CategoryNode, Currency, Location, Manufacturer, Named, TrackingTemplate } from './types'
 
 export const useCategories = () =>
@@ -34,6 +35,17 @@ export const useStores = () =>
 /** Todas las sedes, sin la tienda designada del usuario (filtro de Créditos > Créditos). */
 export const useAllStores = () =>
   useQuery({ queryKey: ['stores', 'all'], queryFn: () => api<ApiList<Named>>('/stores?all=true').then((r) => r.data), staleTime: 300_000 })
+
+/** Las sedes que el usuario puede ver, trabaje ahora en la que trabaje (Análisis de ventas). Comparte los datos del selector de tienda. */
+export function useMyStores() {
+  const { user } = useAuth()
+  return useQuery({
+    queryKey: ['auth-store', user?.id],
+    queryFn: () => api<{ data: { stores: Named[]; active: number | null; can_all: boolean } }>('/auth/store').then((r) => r.data),
+    staleTime: Infinity,
+    select: (d) => d.stores,
+  })
+}
 
 export const useAgreements = () =>
   useQuery({ queryKey: ['agreements'], queryFn: () => api<ApiList<Named>>('/agreements').then((r) => r.data), staleTime: 300_000 })

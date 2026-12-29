@@ -4,7 +4,7 @@ import { ArrowDownRight, ArrowUpRight, BarChart3, Minus, Table2, X } from 'lucid
 import { useState, type ReactNode } from 'react'
 import { Button, ErrorBox, Input, PageHeader, Select } from '../components/ui'
 import { api } from '../lib/api'
-import { useEmployees, useStores } from '../lib/catalog'
+import { useEmployees, useMyStores } from '../lib/catalog'
 import { fmtDate, money, isoDate } from '../lib/format'
 import type { ApiResponse } from '../lib/types'
 
@@ -57,7 +57,7 @@ const sumOf = (rows: { total: string }[]) => rows.reduce((s, r) => s + Number(r.
 const pct = (part: number, whole: number) => (whole ? `${((part / whole) * 100).toLocaleString('es-PE', { maximumFractionDigits: 1 })} %` : '—')
 
 export default function SalesAnalytics() {
-  const stores = useStores()
+  const stores = useMyStores()
   const employees = useEmployees()
   const [preset, setPreset] = useState('12m')
   const [range, setRange] = useState(() => presetRange('12m'))
