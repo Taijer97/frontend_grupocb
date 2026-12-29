@@ -5,12 +5,14 @@ import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { downloadFile } from '../lib/download'
 import { EMISSION, KIND_LABEL, STATUS, useEDoc, type DocRef, type EDoc, type EDocListRow, type Split, type SplitPart } from '../lib/edocs'
-import { fmtDate, money } from '../lib/format'
+import { fmtDate, isoDate, money } from '../lib/format'
+import { newTerms, termProblem, termRows, type Terms } from '../lib/schedule'
 import { UI, useCan } from '../lib/permissions'
 import { toast } from '../lib/toast'
 import type { ApiList, ApiResponse, EmissionState, Sale } from '../lib/types'
 import { ExternalModal, ImportedBadge } from './EDocsUnify'
 import { NoteForm, NotesList, StatusBadge, TestBadge, VoidBadge, VoidedBadge } from './EDocNote'
+import { PaymentTerms, QuotaRows } from './PaymentTerms'
 import { VoidForm, VoidPanel } from './EDocVoid'
 import { Button, ConfirmDialog, ErrorBox, Field, Input, Modal, Select } from './ui'
 
@@ -37,13 +39,15 @@ function OwnModal({ id, onClose, onOpen, noting: first }: { id: number; onClose:
   const [fix, setFix] = useState<{ doc: string; name: string; address: string } | null>(null)
   const client = fix ?? { doc: d?.client_doc === '-' ? '' : d?.client_doc ?? '', name: d?.client_name ?? '', address: d?.client_address ?? '' }
   const [reason, setReason] = useState<string | null>(null)
+  const [dates, setDates] = useState<string[] | null>(null) // vencimientos corregidos de una factura al crédito
   const send = useMutation({
     mutationFn: () => api<ApiResponse<EDoc>>(`/edocs/${id}/send`, {
-      method: 'POST', body: d?.note ? (reason === null ? {} : { reason }) : fix ? { client_doc: fix.doc, client_name: fix.name, client_address: fix.address } : {},
+      method: 'POST', body: d?.note ? (reason === null ? {} : { reason }) : { ...(fix && { client_doc: fix.doc, client_name: fix.name, client_address: fix.address }), ...(dates && { dates }) },
     }).then((r) => r.data),
     onSuccess: (r) => {
       setFix(null)
       setReason(null)
+      setDates(null)
       qc.setQueryData(['edocs', 'doc', id], r)
       void qc.invalidateQueries({ queryKey: ['edocs'] })
       for (const k of ['sale', 'credit', 'credits']) void qc.invalidateQueries({ queryKey: [k] })
@@ -97,6 +101,11 @@ function OwnModal({ id, onClose, onOpen, noting: first }: { id: number; onClose:
             <div><dt className="text-xs text-slate-500">Total</dt><dd className="font-semibold tabular-nums">{money(d.total)}</dd>
               <dd className="text-xs text-slate-500">{d.igv_mode === 'GRAVADO' ? `Incluye IGV ${money(d.igv)}` : 'Exonerado de IGV'}</dd></div>
           </dl>
+          {d.installments.length > 0 && (
+            <div className="rounded-lg border border-slate-200 p-3"><h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">Al crédito</h3>
+              {canSend && d.status === 'ERROR' ? <QuotaRows amounts={false} rows={d.installments.map((q, i) => ({ date: dates?.[i] ?? q.date, amount: q.amount }))} onChange={(r) => setDates(r.map((x) => x.date))} />
+                : d.installments.map((q) => <p key={q.num} className="flex gap-3 text-xs"><span className="text-slate-500">Cuota {q.num}</span><b className="tabular-nums">{money(q.amount)}</b><span>vence el {fmtDate(q.date)}</span></p>)}</div>
+          )}
           {d.note && (
             <div className="rounded-lg border border-slate-200 p-3"><p><b>{d.note.code_label}</b> de la {KIND_LABEL[d.note.ref_kind].toLowerCase()}{' '}
               <button type="button" className="font-medium text-brand-700 underline" onClick={() => onOpen({ source: d.note!.ref_external ? 'UNIFY' : 'SISTEMA', id: d.note!.ref_id })}>{d.note.ref_label}</button> del {fmtDate(d.note.ref_date)}</p>
@@ -139,7 +148,7 @@ export function ContractEDocs({ saleId }: { saleId: number }) {
 const cents = (v: string | null | undefined) => Math.round(Number(v || 0) * 100) || 0
 
 /** Datos del comprobante que se pueden corregir antes de emitir. */
-interface Fix { doc: string; name: string; address: string; texts: Record<number, string>; prices: Record<number, string>; reason: string }
+interface Fix { doc: string; name: string; address: string; texts: Record<number, string>; prices: Record<number, string>; reason: string; terms: Terms }
 
 /** Dentro del detalle de una venta: sus comprobantes electrónicos y, por cada empresa con productos en ella, el botón para emitir. */
 export function SaleEDocs({ sale }: { sale: Sale }) {
@@ -158,11 +167,11 @@ export function SaleEDocs({ sale }: { sale: Sale }) {
     queryFn: () => api<ApiResponse<Split>>(`/edocs/sale/${sale.id}/split`).then((r) => r.data),
   })
   const emit = useMutation({
-    mutationFn: (v: { issuer: number; fix: Fix }) => api<ApiResponse<EDoc>>('/edocs/emit', { method: 'POST', body: {
+    mutationFn: (v: { issuer: number; fix: Fix; due: number }) => api<ApiResponse<EDoc>>('/edocs/emit', { method: 'POST', body: {
       sale_id: sale.id, issuer_id: v.issuer, chosen, client_doc: v.fix.doc, client_name: v.fix.name, client_address: v.fix.address, // solo las que se cambiaron
       descriptions: Object.fromEntries((split.data?.parts ?? []).filter((p) => v.fix.texts[p.line] !== undefined && v.fix.texts[p.line] !== p.description).map((p) => [p.line, v.fix.texts[p.line]])),
       prices: Object.fromEntries((split.data?.parts ?? []).filter((p) => v.fix.prices[p.line] !== undefined && cents(v.fix.prices[p.line]) !== cents(p.price)).map((p) => [p.line, v.fix.prices[p.line]])),
-      price_reason: v.fix.reason,
+      price_reason: v.fix.reason, installments: kind === '01' ? termRows(v.fix.terms, v.due) : [],
     } }).then((r) => r.data),
     onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['edocs'] }); for (const k of ['sale', 'credit', 'credits']) void qc.invalidateQueries({ queryKey: [k] }); setAsking(null); setViewing({ source: 'SISTEMA', id: r.id }) }, // si falla, la ventana queda abierta con lo que se corrigió
   })
@@ -177,14 +186,20 @@ export function SaleEDocs({ sale }: { sale: Sale }) {
   const groups = all.map((c) => ({ ...c, parts: parts.filter((p) => owner(p) === c.id) })).filter((g) => g.parts.length > 0)
   const doubtful = parts.filter((p) => p.state === 'ELEGIR' && !p.issued)
   const orphan = parts.filter((p) => p.state === 'SIN_EMPRESA' && !p.issued)
-  const sum = (ps: SplitPart[]) => money(ps.reduce((t, p) => t + Math.round(Number(p.price) * 100) * p.quantity, 0) / 100)
+  const sumCents = (ps: SplitPart[]) => ps.reduce((t, p) => t + Math.round(Number(p.price) * 100) * p.quantity, 0)
+  const sum = (ps: SplitPart[]) => money(sumCents(ps) / 100)
   const target = groups.find((g) => g.id === asking)
   const issued = target && fix ? target.parts.reduce((t, p) => t + cents(fix.prices[p.line]) * p.quantity, 0) : 0 // céntimos, con los precios corregidos
+  const owed = sale.installments.filter((q) => !q.paid_date) // factura al crédito: lo que falta cobrar
+  const owedCents = owed.reduce((t, q) => t + cents(q.amount), 0)
+  const real = target?.environment === 'PRODUCCION' // la factura real repite lo que dice la venta
+  const due = real && owedCents ? owedCents : issued // lo que se reparte en cuotas
   const repriced = !!target && !!fix && target.parts.some((p) => cents(fix.prices[p.line]) !== cents(p.price))
-  const ask = (g: { id: number; parts: SplitPart[] }) => {
+  const ask = (g: { id: number; environment: string; parts: SplitPart[] }) => {
     emit.reset()
     setFix({ doc: sale.cus_idn ?? '', name: sale.cus_name ?? '', address: sale.cus_address ?? '', texts: Object.fromEntries(g.parts.map((p) => [p.line, p.description])),
-      prices: Object.fromEntries(g.parts.map((p) => [p.line, p.price ?? ''])), reason: '' })
+      prices: Object.fromEntries(g.parts.map((p) => [p.line, p.price ?? ''])), reason: '',
+      terms: owed.length && groups.length === 1 ? { credit: true, initial: g.environment === 'PRODUCCION' ? '' : ((sumCents(g.parts) - owedCents) / 100).toFixed(2), n: String(owed.length), first: owed[0].date, custom: owed.map((q) => ({ date: q.date, amount: q.amount })) } : newTerms(isoDate()) })
     setAsking(g.id)
   }
   const config = can([UI.emisionConfig]) && <Link to="/emision/configuracion" className="font-medium text-brand-700 underline">Configurar</Link>
@@ -227,8 +242,8 @@ export function SaleEDocs({ sale }: { sale: Sale }) {
         )
       })}
       <Modal wide open={!!target} title={target?.environment === 'BETA' ? '¿Emitir un comprobante de prueba?' : `¿Emitir ${what} electrónica?`} onClose={() => !emit.isPending && setAsking(null)}
-        footer={<><Button variant="secondary" disabled={emit.isPending} onClick={() => setAsking(null)}>Cancelar</Button><Button type="submit" form="emit-form" disabled={emit.isPending}>{emit.isPending ? 'Emitiendo…' : 'Sí, emitir'}</Button></>}>
-        {target && fix && <form id="emit-form" className="space-y-3 text-sm" onSubmit={(e) => { e.preventDefault(); emit.mutate({ issuer: target.id, fix }) }}>
+        footer={<><Button variant="secondary" disabled={emit.isPending} onClick={() => setAsking(null)}>Cancelar</Button><Button type="submit" form="emit-form" disabled={emit.isPending || (kind === '01' && !!fix && !!termProblem(fix.terms, due, isoDate()))}>{emit.isPending ? 'Emitiendo…' : 'Sí, emitir'}</Button></>}>
+        {target && fix && <form id="emit-form" className="space-y-3 text-sm" onSubmit={(e) => { e.preventDefault(); if (!termProblem(fix.terms, due, isoDate())) emit.mutate({ issuer: target.id, fix, due }) }}>
           <ErrorBox error={emit.error} />
           <p>{target.name} · serie {kind === '01' ? target.point?.invoice_series : target.point?.ticket_series} · <b>{money(issued / 100)}</b></p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -248,6 +263,7 @@ export function SaleEDocs({ sale }: { sale: Sale }) {
               </div>
             ))}
           </fieldset>
+          {kind === '01' && (!real || owedCents > 0) && <PaymentTerms value={fix.terms} onChange={(terms) => setFix({ ...fix, terms })} total={due} locked={real} />}
           <p className="text-xs text-slate-500">Lo que corrijas sale solo en el comprobante: {sale.voucher_type === 'C' ? 'el contrato' : 'la venta'} no cambia.</p>
           {repriced && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
             <p>{sale.voucher_type === 'C' ? 'En el contrato' : 'En la venta'} estos productos suman <b>{sum(target.parts)}</b> y el comprobante saldrá por <b>{money(issued / 100)}</b>. Debe decir el valor real de la operación; la deuda y las cuotas no cambian.</p>

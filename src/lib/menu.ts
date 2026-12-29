@@ -148,7 +148,7 @@ export const MENU: MenuGroup[] = [
 export const QUICK_ACTIONS: { label: string; path: string; hint: string; ui: readonly number[]; action: 'view' | 'add' }[] = [
   { label: 'Registrar contrato', path: '/creditos/contrato', hint: 'Crédito con cronograma y refinanciación', ui: [UI.contrato], action: 'add' },
   { label: 'Venta con boleta', path: '/creditos/venta-boleta', hint: 'Venta al contado', ui: [UI.ventaBoleta], action: 'add' },
-  { label: 'Venta con factura', path: '/creditos/venta-factura', hint: 'Venta al contado con RUC', ui: [UI.ventaFactura], action: 'add' },
+  { label: 'Venta con factura', path: '/creditos/venta-factura', hint: 'Venta con RUC, al contado o al crédito', ui: [UI.ventaFactura], action: 'add' },
   { label: 'Registrar compra', path: '/compras/nueva', hint: 'Ingreso de mercadería con series', ui: [UI.compras], action: 'add' },
   { label: 'Movimiento de stock', path: '/compras/movimientos/nuevo', hint: 'Entre almacenes y tiendas', ui: [UI.movimientos], action: 'add' },
   { label: 'Procesar pagos', path: '/cobranzas/procesar-pagos', hint: 'Cuotas cobradas por planilla u oficina', ui: [UI.procesarPagos], action: 'add' },

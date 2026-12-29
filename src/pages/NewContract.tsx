@@ -11,6 +11,7 @@ import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useAgreements, useEmployees, useLocations, usePaymentMethods, useStores } from '../lib/catalog'
 import { fmtDate, money, isoDate } from '../lib/format'
+import { addMonths, schedule } from '../lib/schedule'
 import { toast } from '../lib/toast'
 import type { ApiList, ApiResponse, Credit, Customer, Refinanceable } from '../lib/types'
 import { useAfterStamp, withMinTime } from '../lib/registerProgress'
@@ -18,25 +19,6 @@ import FormFooter from '../components/FormFooter'
 
 interface Row { date: string; amount: string }
 
-
-/** Fecha + n meses; si el día no existe en ese mes se usa el último (como DATE_ADD de MySQL). */
-function addMonths(iso: string, n: number) {
-  const [y, m, d] = iso.split('-').map(Number)
-  const target = new Date(Date.UTC(y, m - 1 + n, 1))
-  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate()
-  target.setUTCDate(Math.min(d, last))
-  return target.toISOString().slice(0, 10)
-}
-
-/** Cuotas mensuales iguales; la última absorbe los céntimos que sobran. */
-function schedule(totalCents: number, n: number, first: string): Row[] {
-  if (n < 1 || !first || totalCents <= 0) return []
-  const each = Math.floor(totalCents / n)
-  return Array.from({ length: n }, (_, k) => ({
-    date: addMonths(first, k),
-    amount: fromCents(k === n - 1 ? totalCents - each * (n - 1) : each),
-  }))
-}
 
 /** Cuotas de un monto fijo: tantas como hagan falta; la última es el saldo que queda (igual o menor). */
 function scheduleByAmount(totalCents: number, eachCents: number, first: string): Row[] {

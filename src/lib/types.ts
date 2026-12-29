@@ -351,6 +351,7 @@ export interface SaleSummary {
   edoc_id: number | null
   edoc_status: EDocStatus | null
   edoc_voided: boolean // anulado con nota de crédito o dado de baja
+  due_amount: string; due_date: string | null // factura al crédito: lo que falta cobrar y cuándo vence lo más antiguo
 }
 
 export interface Sale extends SaleSummary {
@@ -358,6 +359,7 @@ export interface Sale extends SaleSummary {
   cus_address: string | null
   note: string | null
   lines: SaleLine[]
+  installments: { id: number; num: number; date: string; amount: string; paid_date: string | null; paid_by: string | null; paid_method: string | null }[]
 }
 
 // ---------- Registro de contrato ----------

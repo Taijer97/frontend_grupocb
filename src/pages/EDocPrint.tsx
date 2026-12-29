@@ -16,7 +16,8 @@ type Doc = Pick<EDoc, 'issuer_name' | 'issuer_ruc' | 'trade_name' | 'fiscal_addr
   & { kind: EDoc['kind']; client_doc_type: string; address: string | null; when: string; payment: string; ref: string | null; reason: string; digest: string | null; amazon: boolean
     status: EDoc['status'] | null; test: boolean; items: { description: string; quantity: number | null; price: string | null; total: string }[] }
 
-const own = (d: EDoc): Doc => ({ ...d, when: `${fmtDate(d.issued_at)} ${d.issued_at.slice(11, 16)}`, payment: d.kind === '01' ? 'Contado' : '', ref: d.note && `${KIND_LABEL[d.note.ref_kind]} ${d.note.ref_label} del ${fmtDate(d.note.ref_date)}`, reason: d.note ? `${d.note.code_label}. ${d.note.reason}` : '', amazon: d.igv_mode === 'EXONERADO', test: d.environment === 'BETA' })
+const own = (d: EDoc): Doc => ({ ...d, when: `${fmtDate(d.issued_at)} ${d.issued_at.slice(11, 16)}`, payment: d.kind !== '01' ? '' : !d.installments.length ? 'Contado'
+  : `Crédito · pendiente de pago S/ ${n2(d.installments.reduce((s, q) => s + Math.round(Number(q.amount) * 100), 0) / 100)}\n${d.installments.map((q) => `Cuota ${q.num}: S/ ${n2(q.amount)} · vence ${fmtDate(q.date)}`).join('\n')}`, ref: d.note && `${KIND_LABEL[d.note.ref_kind]} ${d.note.ref_label} del ${fmtDate(d.note.ref_date)}`, reason: d.note ? `${d.note.code_label}. ${d.note.reason}` : '', amazon: d.igv_mode === 'EXONERADO', test: d.environment === 'BETA' })
 const imported = (d: ExternalDoc): Doc => ({ ...d, when: fmtDate(d.issue_date), payment: '', reason: '', client_address: null, address: d.fiscal_address, digest: null, amazon: false, status: null, test: false,
   client_doc: d.client_doc === '-' ? '' : d.client_doc, items: [{ description: d.description || 'Según detalle de la venta', quantity: null, price: null, total: d.total }] })
 
@@ -86,7 +87,7 @@ function Issuer({ d }: { d: Doc }) {
 function Client({ d }: { d: Doc }) {
   const rows: [string, string][] = [['Cliente', d.client_name], [DOC[d.client_doc_type], d.client_doc_type === '0' ? '' : d.client_doc], ['Dirección', d.client_address ?? ''],
     ['Fecha de emisión', d.when], ['Moneda', 'Soles'], ['Forma de pago', d.payment], ['Documento que modifica', d.ref ?? ''], ['Motivo', d.reason]]
-  return <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">{rows.filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="font-semibold">{k}:</dt><dd>{v}</dd></div>)}</dl>
+  return <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">{rows.filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="font-semibold">{k}:</dt><dd className="whitespace-pre-line">{v}</dd></div>)}</dl>
 }
 
 function Totals({ d }: { d: Doc }) {

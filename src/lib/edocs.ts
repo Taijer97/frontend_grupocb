@@ -44,6 +44,7 @@ export interface UnifyImport {
   kinds: Record<string, number>; points: Record<string, number>; last: Record<string, number>; linked: number | null
 }
 export interface EDoc extends EDocRow, NotesInfo {
+  installments: { num: number; date: string; amount: string }[] // factura al crédito; vacío, al contado
   void: { label: string; name: string; reason: string; status: VoidStatus; sunat_code: string | null; sunat_message: string | null; has_cdr: boolean; add_by: string | null; add_time: string } | null
   void_until: string | null; void_block: string | null // hasta cuándo se puede dar de baja, y por qué no se puede
   voided_by: string | null

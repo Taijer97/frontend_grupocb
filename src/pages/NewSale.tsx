@@ -15,10 +15,12 @@ import { useDraftSplit, useEmissionPoints } from '../lib/edocs'
 import { money, isoDate } from '../lib/format'
 import type { ApiResponse, Customer, Sale } from '../lib/types'
 import { useAfterStamp, withMinTime } from '../lib/registerProgress'
+import { PaymentTerms } from '../components/PaymentTerms'
+import { newTerms, termProblem, termRows } from '../lib/schedule'
 import FormFooter from '../components/FormFooter'
 
 
-/** Venta al contado con boleta (T) o factura (I). */
+/** Venta con boleta (T) al contado, o con factura (I) al contado o al crédito. */
 /** Solo dígitos; al salir del campo se completa con ceros a la izquierda (serie 004, número 000123). */
 const digits = (v: string) => v.replace(/\D/g, '')
 const pad = (v: string, n: number) => (v ? v.padStart(n, '0') : v)
@@ -47,6 +49,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
   const [note, setNote] = useState('')
   const [lines, setLines] = useState<SaleLine[]>([])
   const [nextKey, setNextKey] = useState(1)
+  const [terms, setTerms] = useState(() => newTerms(isoDate()))
 
   // Con la empresa en producción, el comprobante es electrónico: el sistema pone la serie y el número, con fecha de hoy
   const emission = useEmissionPoints(Number(storeId) || null)
@@ -66,6 +69,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
 
   const location = locations.data?.find((l) => l.store_id === Number(storeId))
   const totalCents = lines.reduce((s, l) => s + cents(l.price) * (l.quantity || 0), 0)
+  const base = electronic ? isoDate() : date
   const update = (key: number, patch: Partial<SaleLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
 
   function pickCustomer(c: Customer | null) {
@@ -94,6 +98,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
         ...(electronic ? { electronic: true, date: isoDate() } : { voucher_series: Number(series), voucher_num: Number(num), date }),
         customer_id: customer?.id ?? null, cus_name: name.trim(), cus_idn: idn.trim(), cus_address: address.trim() || null,
         paymentmethod_id: Number(methodId), salesman_id: salesmanId ? Number(salesmanId) : null, note: note || null,
+        installments: isInvoice ? termRows(terms, totalCents) : [],
         lines: lines.map((l) => ({ ...linePayload(l), issuer_id: l.issuerId ?? null })),
       },
     })),
@@ -113,6 +118,8 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
     !!storeId && emission.isPending && 'Revisando cómo emite esta tienda…',
     emission.isError && 'No se pudo revisar cómo emite esta tienda: vuelve a elegirla',
     lines.length === 0 && 'Agrega al menos un producto',
+    isInvoice && termProblem(terms, totalCents, base),
+    electronic && terms.credit && companies.length > 1 && 'Al crédito, los productos deben ser de una sola empresa: registra una venta por cada una',
     electronic && split.isFetching && 'Revisando de qué almacén salió cada producto…',
     electronic && split.isError && 'No se pudo revisar qué empresa emite cada producto',
     electronic && parts.some((p) => p.state === 'SIN_EMPRESA') && 'Hay productos de un almacén sin empresa asignada',
@@ -172,7 +179,7 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
             </Select>
           </Field>
           <Field label="Nota" className="sm:col-span-2 lg:col-span-4">
-            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej.: venta al contado" />
+            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={isInvoice ? 'Ej.: orden de compra 123' : 'Ej.: venta al contado'} />
           </Field>
         </div>
       </section>
@@ -233,6 +240,13 @@ export default function NewSale({ type }: { type: 'T' | 'I' }) {
           </table>
         </div>
       </section>
+
+      {isInvoice && (
+        <section className="mb-4 rounded-xl border border-slate-200 bg-surface p-4 shadow-card">
+          <h2 className="mb-3 text-sm font-semibold text-slate-700">Cómo paga el cliente</h2>
+          <PaymentTerms value={terms} onChange={setTerms} total={totalCents} base={base} />
+        </section>
+      )}
 
       {electronic && ready.length > 0 && (
         <section className="mb-4 rounded-xl border border-slate-200 bg-surface p-4 text-sm shadow-card">
