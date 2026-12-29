@@ -14,7 +14,7 @@ import { Button, Input, Select } from './ui'
 export function SortIcon({ dir }: { dir?: 'ascending' | 'descending' }) {
   if (dir === 'ascending') return <ChevronUp size={13} />
   if (dir === 'descending') return <ChevronDown size={13} />
-  return <ChevronDown size={13} className="opacity-0" />
+  return null // sin reservar su sitio: con tantas columnas ensancharía la tabla
 }
 
 function PageInput({ page, pages, onPage }: { page: number; pages: number; onPage: (p: number) => void }) {

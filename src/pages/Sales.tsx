@@ -42,7 +42,7 @@ const COLUMNS: Col[] = [
   { key: 'number', label: 'Comprobante', sort: 'number', visible: true, cell: (s) => <span className="inline-flex items-center gap-1.5"><span className="font-mono text-xs">{s.number}</span>{s.edoc_status && s.edoc_status !== 'ACEPTADO' && <StatusBadge status={s.edoc_status} />}{s.edoc_voided && <span title="Anulado con nota de crédito o dado de baja" className="rounded bg-slate-200 px-1.5 py-px text-[0.6875rem] font-semibold text-slate-700">Anulada</span>}<DueBadge amount={s.due_amount} date={s.due_date} /></span> },
   { key: 'idn', label: 'DNI/RUC', sort: 'cus_idn', visible: true, width: 'w-28', cell: (s) => <span className="tabular-nums">{s.cus_idn || '—'}</span> },
   {
-    key: 'client', label: 'Cliente', sort: 'cus_name', visible: true,
+    key: 'client', label: 'Cliente', sort: 'cus_name', visible: true, width: 'sm:w-full sm:min-w-44',
     cell: (s) => <><span className="font-medium text-slate-800">{s.cus_name}</span><span className="ml-1.5 text-xs font-normal text-slate-400 sm:hidden">{s.number}</span></>,
   },
   { key: 'store', label: 'Tienda', sort: 'store_name', visible: true, cell: (s) => s.store_name },
@@ -214,7 +214,7 @@ export default function Sales() {
                   className={`cursor-pointer border-t border-slate-100 select-none ${selected === s.id ? 'bg-brand-50 ring-1 ring-brand-500/40 ring-inset' : 'odd:bg-slate-50/40 hover:bg-slate-50'}`}>
                   {cols.map((col) => (
                     <td key={col.key}
-                      className={`px-2.5 py-1.5 sm:whitespace-nowrap ${col.key === 'client' ? 'rt-title sm:max-w-80 sm:truncate' : col.key === 'id' || col.key === 'number' ? 'rt-hide' : ''} ${col.align === 'right' ? 'text-right tabular-nums' : col.align === 'center' ? 'text-center' : ''}`}
+                      className={`px-2.5 py-1.5 sm:whitespace-nowrap ${col.key === 'client' ? 'rt-title sm:max-w-0 sm:truncate' : col.key === 'id' || col.key === 'number' ? 'rt-hide' : ''} ${col.align === 'right' ? 'text-right tabular-nums' : col.align === 'center' ? 'text-center' : ''}`}
                       title={col.key === 'client' ? s.cus_name : undefined}>
                       {col.cell(s)}
                     </td>

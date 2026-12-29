@@ -52,12 +52,12 @@ const COLUMNS: Col[] = [
   { key: 'dni', label: 'DNI', sort: 'cus_idn', visible: true, width: 'w-24', cell: (c) => <span className="tabular-nums">{c.cus_idn ?? '—'}</span> },
   { key: 'codmod', label: 'CODMOD', sort: 'cus_codmod', visible: false, cell: (c) => <span className="tabular-nums">{c.cus_codmod ?? '—'}</span> },
   {
-    key: 'client', label: 'Cliente', sort: 'cus_name', visible: true,
+    key: 'client', label: 'Cliente', sort: 'cus_name', visible: true, width: 'sm:w-full sm:min-w-44', // ocupa lo que dejan las demás: un nombre largo se corta y no empuja la tabla
     cell: (c) => <><span className="font-medium text-slate-800">{c.cus_name}</span><span className="ml-1.5 text-xs font-normal text-slate-400 sm:hidden">#{c.id}</span></>,
   },
   { key: 'emission', label: 'Comprobante', align: 'center', visible: true, cell: (c) => (c.emission ? <EmissionBadge state={c.emission} /> : null) },
   { key: 'method', label: 'Mod. pago', sort: 'paymentmethod', align: 'center', visible: true, cell: (c) => <MethodTag name={c.paymentmethod} /> },
-  { key: 'agreement', label: 'Convenio', sort: 'agreement', align: 'center', visible: true, cell: (c) => c.agreement ?? '—' },
+  { key: 'agreement', label: 'Convenio', sort: 'agreement', align: 'center', visible: true, cell: (c) => <span className="block sm:mx-auto sm:max-w-24 sm:truncate" title={c.agreement ?? undefined}>{c.agreement ?? '—'}</span> },
   { key: 'installments', label: 'Nº cuotas', sort: 'num_installments', align: 'right', visible: false, cell: (c) => c.num_installments ?? '—' },
   { key: 'installment', label: 'Cuota', sort: 'installment_amount', align: 'right', visible: false, cell: (c) => amount(c.installment_amount) },
   { key: 'amount', label: 'Monto', sort: 'amount', align: 'right', visible: true, cell: (c) => amount(c.amount) },
@@ -219,7 +219,7 @@ export default function Credits() {
               <tr>
                 {cols.map((c) => (
                   <th key={c.key} aria-label={c.label} aria-sort={sortState(prefs.sort, c.sort)}
-                    className={`px-2.5 py-2 whitespace-nowrap ${c.width ?? ''} ${c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : 'text-left'}`}>
+                    className={`px-1.5 py-2 whitespace-nowrap 2xl:px-2.5 ${c.width ?? ''} ${c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : 'text-left'}`}>
                     <span className={`inline-flex items-center gap-0.5 ${c.align === 'right' ? 'flex-row-reverse' : ''}`}>
                       {c.sort ? (
                         <button type="button" onClick={() => toggleSort(c.sort!)}
@@ -243,7 +243,7 @@ export default function Credits() {
                   className={`cursor-pointer border-t border-slate-100 select-none ${selected === c.id ? 'bg-brand-50 ring-1 ring-brand-500/40 ring-inset' : 'odd:bg-slate-50/40 hover:bg-slate-50'}`}>
                   {cols.map((col) => (
                     <td key={col.key}
-                      className={`px-2.5 py-1.5 sm:whitespace-nowrap ${col.key === 'client' ? 'rt-title sm:max-w-80 sm:truncate' : col.key === 'id' ? 'rt-hide' : ''} ${col.align === 'right' ? 'text-right tabular-nums' : col.align === 'center' ? 'text-center' : ''}`}
+                      className={`px-2.5 py-1.5 sm:px-1.5 sm:whitespace-nowrap 2xl:px-2.5 ${col.key === 'client' ? 'rt-title sm:max-w-0 sm:truncate' : col.key === 'id' ? 'rt-hide' : ''} ${col.align === 'right' ? 'text-right tabular-nums' : col.align === 'center' ? 'text-center' : ''}`}
                       title={col.key === 'client' ? c.cus_name : undefined}>
                       {col.cell(c)}
                     </td>
