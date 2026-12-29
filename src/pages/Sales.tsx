@@ -38,7 +38,7 @@ const COLUMNS: Col[] = [
     key: 'type', label: 'Tipo', sort: 'voucher_type', align: 'center', visible: true,
     cell: (s) => <span className={`inline-block rounded px-1.5 py-px text-[0.65625rem] font-semibold tracking-wide uppercase ${TYPE_STYLE[s.voucher_type] ?? ''}`}>{TYPE_LABEL[s.voucher_type] ?? s.voucher_type}</span>,
   },
-  { key: 'number', label: 'Comprobante', sort: 'number', visible: true, cell: (s) => <span className="inline-flex items-center gap-1.5"><span className="font-mono text-xs">{s.number}</span>{s.edoc_status && s.edoc_status !== 'ACEPTADO' && <StatusBadge status={s.edoc_status} />}</span> },
+  { key: 'number', label: 'Comprobante', sort: 'number', visible: true, cell: (s) => <span className="inline-flex items-center gap-1.5"><span className="font-mono text-xs">{s.number}</span>{s.edoc_status && s.edoc_status !== 'ACEPTADO' && <StatusBadge status={s.edoc_status} />}{s.edoc_voided && <span title="Anulado con nota de crédito o dado de baja" className="rounded bg-slate-200 px-1.5 py-px text-[0.6875rem] font-semibold text-slate-700">Anulada</span>}</span> },
   { key: 'idn', label: 'DNI/RUC', sort: 'cus_idn', visible: true, width: 'w-28', cell: (s) => <span className="tabular-nums">{s.cus_idn || '—'}</span> },
   {
     key: 'client', label: 'Cliente', sort: 'cus_name', visible: true,

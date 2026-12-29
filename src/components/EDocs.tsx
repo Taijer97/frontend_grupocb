@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileCode2, FileMinus2, Printer, Send, Trash2 } from 'lucide-react'
+import { Ban, FileCode2, FileMinus2, Printer, Send, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -10,7 +10,8 @@ import { UI, useCan } from '../lib/permissions'
 import { toast } from '../lib/toast'
 import type { ApiList, ApiResponse, EmissionState, Sale } from '../lib/types'
 import { ExternalModal, ImportedBadge } from './EDocsUnify'
-import { NoteForm, NotesList, StatusBadge, TestBadge, VoidedBadge } from './EDocNote'
+import { NoteForm, NotesList, StatusBadge, TestBadge, VoidBadge, VoidedBadge } from './EDocNote'
+import { VoidForm, VoidPanel } from './EDocVoid'
 import { Button, ConfirmDialog, ErrorBox, Field, Input, Modal, Select } from './ui'
 
 /** Etiqueta de un contrato o producto: si ya tiene su comprobante. */
@@ -65,6 +66,8 @@ function OwnModal({ id, onClose, onOpen, noting: first }: { id: number; onClose:
   const download = (cdr: boolean) => downloadFile(`/edocs/${id}/file.xml`, cdr ? { cdr: 'true' } : {}).catch((e) => toast.error(e instanceof Error ? e.message : 'No se pudo descargar'))
   const canSend = d && ['PENDIENTE', 'ERROR'].includes(d.status) && can([UI.boleta, UI.factura, UI.comprobantes], 'add')
   const canNote = !!d?.reasons.length && can([UI.comprobantes], 'add')
+  const canVoid = !!d?.void_until && !d.void_block && can([UI.comprobantes], 'delete')
+  const [voiding, setVoiding] = useState(false)
   const canFiles = can([UI.boleta, UI.factura, UI.comprobantes])
   const set = (p: Partial<typeof client>) => setFix({ ...client, ...p })
   return (
@@ -73,6 +76,7 @@ function OwnModal({ id, onClose, onOpen, noting: first }: { id: number; onClose:
         {canRemove && <Button variant="secondary" className="mr-auto !text-red-600" disabled={send.isPending || d.status === 'ENVIANDO'} onClick={() => setRemoving(true)}><Trash2 size={15} /> Eliminar</Button>}
         <Button variant="secondary" onClick={onClose}>Cerrar</Button>
         {canSend && <Button variant="secondary" disabled={send.isPending} onClick={() => send.mutate()}><Send size={15} /> {send.isPending ? 'Enviando…' : d.status === 'ERROR' ? 'Corregir y enviar' : 'Enviar a SUNAT'}</Button>}
+        {canVoid && <Button variant="secondary" onClick={() => setVoiding(true)}><Ban size={15} /> Dar de baja</Button>}
         {canNote && <Button variant="secondary" onClick={() => setNoting(true)}><FileMinus2 size={15} /> Emitir nota</Button>}
         {d && <Link to={`/emision/comprobantes/${d.id}/imprimir`}><Button><Printer size={15} /> Imprimir</Button></Link>}
       </>}>
@@ -80,10 +84,11 @@ function OwnModal({ id, onClose, onOpen, noting: first }: { id: number; onClose:
       {!d ? <p className="text-sm text-slate-500">{q.isPending ? 'Cargando…' : ''}</p> : (
         <div className="space-y-4 text-sm">
           <div className={`rounded-lg border p-3 ${['RECHAZADO', 'ERROR'].includes(d.status) ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-slate-200 bg-slate-50'}`}>
-            <div className="flex flex-wrap items-center gap-2"><StatusBadge status={d.status} />{d.voided_by && <VoidedBadge by={d.voided_by} />}{d.environment === 'BETA' && <TestBadge />}
-              <span className="text-xs">{STATUS[d.status].help}{d.environment === 'BETA' && ' Es de prueba: no tiene valor legal.'}</span></div>
+            <div className="flex flex-wrap items-center gap-2">{d.void_status === 'ACEPTADO' ? <VoidBadge status={d.void_status} /> : <StatusBadge status={d.status} />}{d.voided_by && <VoidedBadge by={d.voided_by} />}{d.environment === 'BETA' && <TestBadge />}
+              <span className="text-xs">{d.void_status === 'ACEPTADO' ? 'Ya no es válido.' : STATUS[d.status].help}{d.environment === 'BETA' && ' Es de prueba: no tiene valor legal.'}</span></div>
             {d.sunat_message && <p className="mt-2 text-xs whitespace-pre-line"><b>SUNAT{d.sunat_code ? ` (${d.sunat_code})` : ''}:</b> {d.sunat_message}</p>}
           </div>
+          <VoidPanel d={d} canCheck={can([UI.comprobantes], 'delete')} />
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="col-span-2"><dt className="text-xs text-slate-500">Empresa</dt><dd className="font-medium">{d.issuer_name}</dd><dd className="text-xs text-slate-500">RUC {d.issuer_ruc}</dd></div>
             <div><dt className="text-xs text-slate-500">Emitida</dt><dd className="font-medium">{fmtDate(d.issued_at)} {d.issued_at.slice(11, 16)}</dd><dd className="text-xs text-slate-500">{d.add_by}</dd></div>
@@ -116,6 +121,7 @@ function OwnModal({ id, onClose, onOpen, noting: first }: { id: number; onClose:
         </div>
       )}
       {noting && d && canNote && <NoteForm doc={{ ...d, source: 'SISTEMA' }} onClose={() => setNoting(false)} onDone={(n) => onOpen({ source: 'SISTEMA', id: n.id })} />}
+      {voiding && d && canVoid && <VoidForm d={d} onClose={() => setVoiding(false)} />}
       <ConfirmDialog open={removing} busy={remove.isPending} onCancel={() => setRemoving(false)} onConfirm={() => remove.mutate()}
         message={`Se eliminará ${d ? `la ${KIND_LABEL[d.kind].toLowerCase()} de prueba ${d.label}` : 'el comprobante de prueba'}. No se puede deshacer. La venta o el contrato no cambian.`} />
     </Modal>
@@ -188,7 +194,7 @@ export function SaleEDocs({ sale }: { sale: Sale }) {
       <ErrorBox error={docs.error ?? split.error} />
       {docs.data?.map((d) => (
         <button key={`${d.source}-${d.id}`} type="button" onClick={() => setViewing(d)} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded px-1 py-1.5 text-left hover:bg-slate-50">
-          <span className="font-medium">{KIND_LABEL[d.kind]} {d.label}</span>{d.source === 'UNIFY' ? <ImportedBadge /> : <StatusBadge status={d.status} />}{d.voided_by && <VoidedBadge by={d.voided_by} />}{d.environment === 'BETA' && <TestBadge />}
+          <span className="font-medium">{KIND_LABEL[d.kind]} {d.label}</span>{d.source === 'UNIFY' ? <ImportedBadge /> : d.void_status !== 'ACEPTADO' && <StatusBadge status={d.status} />}<VoidBadge status={d.void_status} />{d.voided_by && <VoidedBadge by={d.voided_by} />}{d.environment === 'BETA' && <TestBadge />}
           <span className="ml-auto text-xs text-slate-500">{money(d.total)} · {fmtDate(d.issued_at)} · Ver</span>
           <span className="w-full text-xs text-slate-500">{d.issuer_name}</span>
         </button>

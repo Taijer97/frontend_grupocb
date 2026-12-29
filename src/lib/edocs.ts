@@ -4,6 +4,8 @@ import type { ApiList, ApiResponse, EmissionState } from './types'
 
 /** Emisión electrónica (boletas y facturas enviadas a SUNAT). */
 export type EDocStatus = 'PENDIENTE' | 'ENVIANDO' | 'ACEPTADO' | 'OBSERVADO' | 'RECHAZADO' | 'ERROR'
+/** La baja de un comprobante ante SUNAT. PROCESO: SUNAT la recibió y todavía no responde. */
+export type VoidStatus = 'PENDIENTE' | 'ENVIANDO' | 'PROCESO' | 'ACEPTADO' | 'RECHAZADO' | 'ERROR'
 export type Environment = 'OFF' | 'BETA' | 'PRODUCCION'
 export type IgvMode = 'GRAVADO' | 'EXONERADO'
 
@@ -16,13 +18,14 @@ export interface EDocRow {
   client_doc: string; client_name: string; total: string
   status: EDocStatus; sunat_code: string | null; sunat_message: string | null; attempts: number; add_by: string | null
   voided_by: string | null // nota de crédito que lo anuló
+  void_status: VoidStatus | null // el estado de su baja, si se pidió
 }
 /** Fila de la lista: las de Unify son importadas y no tienen venta ni estado. */
 export type EDocListRow = (EDocRow & { source: 'SISTEMA' }) | (Omit<EDocRow, 'status' | 'sale_id'> & { source: 'UNIFY'; status: null; sale_id: null })
 /** De una boleta o factura: sus notas, los motivos con que se le puede emitir otra (vacío si no se puede) y lo que falta acreditar. */
 export interface NotesInfo {
   voided_by: string | null; reasons: NoteReason[]; credit_left: string
-  notes: { source: 'SISTEMA' | 'UNIFY'; id: number; kind: EDocKind; label: string; code_label: string | null; total: string; status: EDocStatus | null; environment: Environment }[]
+  notes: { source: 'SISTEMA' | 'UNIFY'; id: number; kind: EDocKind; label: string; code_label: string | null; total: string; status: EDocStatus | null; environment: Environment; void_status: VoidStatus | null }[]
 }
 export interface ExternalDoc extends NotesInfo {
   environment: Environment; igv_mode: IgvMode // con qué ambiente e IGV saldrían sus notas
@@ -41,6 +44,8 @@ export interface UnifyImport {
   kinds: Record<string, number>; points: Record<string, number>; last: Record<string, number>; linked: number | null
 }
 export interface EDoc extends EDocRow, NotesInfo {
+  void: { label: string; name: string; reason: string; status: VoidStatus; sunat_code: string | null; sunat_message: string | null; has_cdr: boolean; add_by: string | null; add_time: string } | null
+  void_until: string | null; void_block: string | null // hasta cuándo se puede dar de baja, y por qué no se puede
   voided_by: string | null
   trade_name: string | null; fiscal_address: string | null; address: string
   client_doc_type: '0' | '1' | '6'; client_address: string | null
@@ -87,6 +92,16 @@ export const STATUS: Record<EDocStatus, { label: string; style: string; help: st
   ERROR: { label: 'Con error', style: 'bg-rose-100 text-rose-800', help: 'SUNAT no lo recibió. Corrige el dato y vuelve a enviarlo con el mismo número.' },
 }
 
+const VOIDING = { label: 'Baja en proceso', style: 'bg-amber-100 text-amber-800', help: 'SUNAT todavía no respondió. Mientras tanto el comprobante sigue siendo válido.' }
+export const VOID_STATUS: Record<VoidStatus, { label: string; style: string; help: string }> = {
+  PENDIENTE: VOIDING, ENVIANDO: VOIDING, PROCESO: VOIDING,
+  ACEPTADO: { label: 'De baja', style: 'bg-slate-200 text-slate-700', help: 'SUNAT aceptó la baja: este comprobante ya no es válido.' },
+  RECHAZADO: { label: 'Baja rechazada', style: 'bg-rose-100 text-rose-800', help: 'SUNAT no aceptó la baja: el comprobante sigue siendo válido.' },
+  ERROR: { label: 'Baja con error', style: 'bg-rose-100 text-rose-800', help: 'SUNAT no recibió la baja: el comprobante sigue siendo válido.' },
+}
+export const VOID_FAILED: VoidStatus[] = ['RECHAZADO', 'ERROR']
+export const voiding = (s?: VoidStatus | null) => !!s && s !== 'ACEPTADO' && !VOID_FAILED.includes(s)
+
 /** Control de emisión de un contrato o de uno de sus productos. */
 export const EMISSION: Record<EmissionState, { label: string; style: string; help: string }> = {
   SIN_EMITIR: { label: 'Sin emitir', style: 'bg-amber-100 text-amber-800', help: 'Todavía no tiene comprobante electrónico.' },
@@ -119,5 +134,5 @@ export const useEmissionConfig = (enabled = true) =>
 export const useEDoc = (id: number | null) =>
   useQuery({
     queryKey: ['edocs', 'doc', id], enabled: !!id, queryFn: () => api<ApiResponse<EDoc>>(`/edocs/${id}`).then((r) => r.data),
-    refetchInterval: (q) => (q.state.data?.status === 'ENVIANDO' ? 3000 : false),
+    refetchInterval: (q) => (q.state.data?.status === 'ENVIANDO' || voiding(q.state.data?.void_status) ? 3000 : false),
   })

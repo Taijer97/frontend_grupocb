@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { FileMinus2, FileSpreadsheet, Search, Settings } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { NotePicker, StatusBadge, TestBadge, VoidedBadge } from '../components/EDocNote'
+import { NotePicker, StatusBadge, TestBadge, VoidBadge, VoidedBadge } from '../components/EDocNote'
 import { DocModal } from '../components/EDocs'
 import { ImportedBadge, UnifyImportDialog } from '../components/EDocsUnify'
 import { Button, EmptyRow, ErrorBox, Input, PageHeader, Pager, Select, SkeletonRows, useDebounced } from '../components/ui'
@@ -67,7 +67,7 @@ export default function EDocs() {
                   <td className="px-3 py-2 text-xs">{d.issuer_name}</td>
                   <td className="px-3 py-2 text-xs">{d.store_name}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{money(d.total)}</td>
-                  <td className="px-3 py-2"><span className="inline-flex flex-wrap gap-1">{d.source === 'UNIFY' ? <><ImportedBadge />{d.voided_by && <VoidedBadge by={d.voided_by} />}</> : <StatusBadge status={d.status} />}{d.voided_by && <VoidedBadge by={d.voided_by} />}{d.environment === 'BETA' && <TestBadge />}</span></td>
+                  <td className="px-3 py-2"><span className="inline-flex flex-wrap gap-1">{d.source === 'UNIFY' ? <ImportedBadge /> : d.void_status !== 'ACEPTADO' && <StatusBadge status={d.status} />}<VoidBadge status={d.void_status} />{d.voided_by && <VoidedBadge by={d.voided_by} />}{d.environment === 'BETA' && <TestBadge />}</span></td>
                 </tr>
               ))}
               {list.data && rows.length === 0 && <EmptyRow cols={7}>No hay comprobantes electrónicos con esos filtros.</EmptyRow>}

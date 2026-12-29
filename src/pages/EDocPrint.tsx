@@ -58,6 +58,7 @@ export default function EDocPrint({ external = false }: { external?: boolean }) 
       <div className={`mx-auto p-3 sm:p-6 print:max-w-none print:p-0 ${ticket ? 'max-w-[calc(80mm+3rem)]' : 'max-w-[210mm]'}`}>
         <ErrorBox error={q.error} />
         {invalid && <p className="no-print mb-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">SUNAT no aceptó este comprobante: no se debe entregar al cliente.</p>}
+        {mine.data?.void_status === 'ACEPTADO' && <p className="no-print mb-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">Este comprobante está dado de baja: no se debe entregar al cliente.</p>}
         {d?.status === 'PENDIENTE' && <p className="no-print mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">SUNAT todavía no respondió por este comprobante.</p>}
         {!d ? <p className="p-8 text-center text-sm text-slate-500">{q.isPending ? 'Cargando…' : ''}</p> : (
           <article className={`edoc-sheet relative rounded-lg bg-white shadow-card print:rounded-none print:shadow-none ${ticket ? 'p-3 text-[11px]' : 'p-4 text-[12px] sm:p-8'} leading-snug`}>

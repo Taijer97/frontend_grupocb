@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../lib/api'
-import { KIND_LABEL, STATUS, type DocRef, type EDoc, type EDocListRow, type EDocStatus, type ExternalDoc, type NotesInfo } from '../lib/edocs'
+import { KIND_LABEL, STATUS, VOID_STATUS, type DocRef, type EDoc, type EDocListRow, type EDocStatus, type ExternalDoc, type NotesInfo, type VoidStatus } from '../lib/edocs'
 import { fmtDate, money } from '../lib/format'
 import type { ApiList, ApiResponse } from '../lib/types'
 import { Button, ErrorBox, Field, Input, Modal, Select, useDebounced } from './ui'
@@ -12,6 +12,12 @@ export function StatusBadge({ status }: { status: EDocStatus }) {
 }
 /** Una boleta o factura que una nota de crédito dejó sin efecto. */
 export const VoidedBadge = ({ by }: { by: string }) => <span title={`Anulada con la nota de crédito ${by}`} className="inline-block rounded bg-slate-200 px-1.5 py-px text-[0.6875rem] font-semibold text-slate-700">Anulada</span>
+/** La baja de un comprobante ante SUNAT. */
+export function VoidBadge({ status }: { status: VoidStatus | null }) {
+  if (!status) return null
+  const s = VOID_STATUS[status]
+  return <span title={s.help} className={`inline-block rounded px-1.5 py-px text-[0.6875rem] font-semibold ${s.style}`}>{s.label}</span>
+}
 export const TestBadge = () => <span className="inline-block rounded bg-violet-100 px-1.5 py-px text-[0.6875rem] font-semibold text-violet-800">Prueba</span>
 
 /** Las notas de una boleta o factura. */
@@ -21,7 +27,7 @@ export function NotesList({ notes, onOpen }: { notes: NotesInfo['notes']; onOpen
     <div className="rounded-lg border border-slate-200 p-3"><h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">Sus notas</h3>
       {notes.map((n) => (
         <button key={`${n.source}-${n.id}`} type="button" onClick={() => onOpen(n)} className="flex w-full flex-wrap items-center gap-x-2 rounded px-1 py-1.5 text-left hover:bg-slate-50">
-          <span className="font-medium">{KIND_LABEL[n.kind]} {n.label}</span>{n.status && <StatusBadge status={n.status} />}{n.environment === 'BETA' && <TestBadge />}
+          <span className="font-medium">{KIND_LABEL[n.kind]} {n.label}</span>{n.status && n.void_status !== 'ACEPTADO' && <StatusBadge status={n.status} />}<VoidBadge status={n.void_status} />{n.environment === 'BETA' && <TestBadge />}
           <span className="ml-auto text-xs text-slate-500">{money(n.total)} · Ver</span>
           {n.code_label && <span className="w-full text-xs text-slate-500">{n.code_label}</span>}
         </button>

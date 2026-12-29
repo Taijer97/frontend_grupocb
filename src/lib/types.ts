@@ -350,6 +350,7 @@ export interface SaleSummary {
   add_time: string | null
   edoc_id: number | null
   edoc_status: EDocStatus | null
+  edoc_voided: boolean // anulado con nota de crédito o dado de baja
 }
 
 export interface Sale extends SaleSummary {
