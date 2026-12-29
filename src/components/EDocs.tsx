@@ -1,42 +1,48 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileCode2, Printer, Send, Trash2 } from 'lucide-react'
+import { FileCode2, FileMinus2, Printer, Send, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { downloadFile } from '../lib/download'
-import { EMISSION, EXTERNAL_KIND, KIND_LABEL, STATUS, useEDoc, type EDoc, type EDocListRow, type EDocStatus, type Split, type SplitPart } from '../lib/edocs'
+import { EMISSION, KIND_LABEL, STATUS, useEDoc, type DocRef, type EDoc, type EDocListRow, type Split, type SplitPart } from '../lib/edocs'
 import { fmtDate, money } from '../lib/format'
 import { UI, useCan } from '../lib/permissions'
 import { toast } from '../lib/toast'
 import type { ApiList, ApiResponse, EmissionState, Sale } from '../lib/types'
 import { ExternalModal, ImportedBadge } from './EDocsUnify'
+import { NoteForm, NotesList, StatusBadge, TestBadge, VoidedBadge } from './EDocNote'
 import { Button, ConfirmDialog, ErrorBox, Field, Input, Modal, Select } from './ui'
 
-export function StatusBadge({ status }: { status: EDocStatus }) {
-  const s = STATUS[status]
-  return <span title={s.help} className={`inline-block rounded px-1.5 py-px text-[0.6875rem] font-semibold ${s.style}`}>{s.label}</span>
-}
 /** Etiqueta de un contrato o producto: si ya tiene su comprobante. */
 export function EmissionBadge({ state, docs = [] }: { state: EmissionState; docs?: string[] }) {
   const s = EMISSION[state]
   return <span title={s.help} className={`inline-block rounded px-1.5 py-px text-[0.6875rem] font-semibold whitespace-nowrap ${s.style}`}>{s.label}{docs.length > 0 && ` · ${docs.join(' y ')}`}</span>
 }
-export const TestBadge = () => <span className="inline-block rounded bg-violet-100 px-1.5 py-px text-[0.6875rem] font-semibold text-violet-800">Prueba</span>
 
-/** Un comprobante: respuesta de SUNAT, imprimir, descargar y volver a enviar. */
-export function EDocModal({ id, onClose }: { id: number; onClose: () => void }) {
+/** Un comprobante, del sistema o importado. Desde una boleta se pasa a su nota, y al revés. */
+export function DocModal({ doc, note, onClose }: { doc: DocRef; note?: boolean; onClose: () => void }) {
+  const [{ d, noting }, setOpen] = useState({ d: doc, noting: note }) // noting: abrir de una vez el formulario de la nota
+  const props = { id: d.id, onClose, noting, onOpen: (to: DocRef) => setOpen({ d: to, noting: false }) }
+  return d.source === 'UNIFY' ? <ExternalModal key={d.id} {...props} /> : <OwnModal key={d.id} {...props} />
+}
+
+/** Un comprobante del sistema: respuesta de SUNAT, imprimir, descargar y volver a enviar. */
+function OwnModal({ id, onClose, onOpen, noting: first }: { id: number; onClose: () => void; onOpen: (d: DocRef) => void; noting?: boolean }) {
+  const [noting, setNoting] = useState(!!first)
   const qc = useQueryClient()
   const can = useCan()
   const q = useEDoc(id)
   const d = q.data
   const [fix, setFix] = useState<{ doc: string; name: string; address: string } | null>(null)
   const client = fix ?? { doc: d?.client_doc === '-' ? '' : d?.client_doc ?? '', name: d?.client_name ?? '', address: d?.client_address ?? '' }
+  const [reason, setReason] = useState<string | null>(null)
   const send = useMutation({
     mutationFn: () => api<ApiResponse<EDoc>>(`/edocs/${id}/send`, {
-      method: 'POST', body: fix ? { client_doc: fix.doc, client_name: fix.name, client_address: fix.address } : {},
+      method: 'POST', body: d?.note ? (reason === null ? {} : { reason }) : fix ? { client_doc: fix.doc, client_name: fix.name, client_address: fix.address } : {},
     }).then((r) => r.data),
     onSuccess: (r) => {
       setFix(null)
+      setReason(null)
       qc.setQueryData(['edocs', 'doc', id], r)
       void qc.invalidateQueries({ queryKey: ['edocs'] })
       for (const k of ['sale', 'credit', 'credits']) void qc.invalidateQueries({ queryKey: [k] })
@@ -58,6 +64,7 @@ export function EDocModal({ id, onClose }: { id: number; onClose: () => void }) 
   const canRemove = d?.environment === 'BETA' && can([UI.comprobantes], 'delete')
   const download = (cdr: boolean) => downloadFile(`/edocs/${id}/file.xml`, cdr ? { cdr: 'true' } : {}).catch((e) => toast.error(e instanceof Error ? e.message : 'No se pudo descargar'))
   const canSend = d && ['PENDIENTE', 'ERROR'].includes(d.status) && can([UI.boleta, UI.factura, UI.comprobantes], 'add')
+  const canNote = !!d?.reasons.length && can([UI.comprobantes], 'add')
   const canFiles = can([UI.boleta, UI.factura, UI.comprobantes])
   const set = (p: Partial<typeof client>) => setFix({ ...client, ...p })
   return (
@@ -66,13 +73,14 @@ export function EDocModal({ id, onClose }: { id: number; onClose: () => void }) 
         {canRemove && <Button variant="secondary" className="mr-auto !text-red-600" disabled={send.isPending || d.status === 'ENVIANDO'} onClick={() => setRemoving(true)}><Trash2 size={15} /> Eliminar</Button>}
         <Button variant="secondary" onClick={onClose}>Cerrar</Button>
         {canSend && <Button variant="secondary" disabled={send.isPending} onClick={() => send.mutate()}><Send size={15} /> {send.isPending ? 'Enviando…' : d.status === 'ERROR' ? 'Corregir y enviar' : 'Enviar a SUNAT'}</Button>}
+        {canNote && <Button variant="secondary" onClick={() => setNoting(true)}><FileMinus2 size={15} /> Emitir nota</Button>}
         {d && <Link to={`/emision/comprobantes/${d.id}/imprimir`}><Button><Printer size={15} /> Imprimir</Button></Link>}
       </>}>
       <ErrorBox error={q.error ?? send.error ?? remove.error} />
       {!d ? <p className="text-sm text-slate-500">{q.isPending ? 'Cargando…' : ''}</p> : (
         <div className="space-y-4 text-sm">
           <div className={`rounded-lg border p-3 ${['RECHAZADO', 'ERROR'].includes(d.status) ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-slate-200 bg-slate-50'}`}>
-            <div className="flex flex-wrap items-center gap-2"><StatusBadge status={d.status} />{d.environment === 'BETA' && <TestBadge />}
+            <div className="flex flex-wrap items-center gap-2"><StatusBadge status={d.status} />{d.voided_by && <VoidedBadge by={d.voided_by} />}{d.environment === 'BETA' && <TestBadge />}
               <span className="text-xs">{STATUS[d.status].help}{d.environment === 'BETA' && ' Es de prueba: no tiene valor legal.'}</span></div>
             {d.sunat_message && <p className="mt-2 text-xs whitespace-pre-line"><b>SUNAT{d.sunat_code ? ` (${d.sunat_code})` : ''}:</b> {d.sunat_message}</p>}
           </div>
@@ -84,7 +92,16 @@ export function EDocModal({ id, onClose }: { id: number; onClose: () => void }) 
             <div><dt className="text-xs text-slate-500">Total</dt><dd className="font-semibold tabular-nums">{money(d.total)}</dd>
               <dd className="text-xs text-slate-500">{d.igv_mode === 'GRAVADO' ? `Incluye IGV ${money(d.igv)}` : 'Exonerado de IGV'}</dd></div>
           </dl>
-          {canSend && d.status === 'ERROR' && (
+          {d.note && (
+            <div className="rounded-lg border border-slate-200 p-3"><p><b>{d.note.code_label}</b> de la {KIND_LABEL[d.note.ref_kind].toLowerCase()}{' '}
+              <button type="button" className="font-medium text-brand-700 underline" onClick={() => onOpen({ source: d.note!.ref_external ? 'UNIFY' : 'SISTEMA', id: d.note!.ref_id })}>{d.note.ref_label}</button> del {fmtDate(d.note.ref_date)}</p>
+              <p className="text-xs text-slate-500">{d.note.reason}</p></div>
+          )}
+          <NotesList notes={d.notes} onOpen={onOpen} />
+          {canSend && d.status === 'ERROR' && d.note && (
+            <Field label="Sustento de la nota"><Input minLength={3} maxLength={250} value={reason ?? d.note.reason} onChange={(e) => setReason(e.target.value)} /></Field>
+          )}
+          {canSend && d.status === 'ERROR' && !d.note && (
             <fieldset className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-3">
               <legend className="px-1 text-xs font-medium text-slate-600">Si el error es del cliente, corrige aquí</legend>
               <Field label={d.kind === '01' ? 'RUC' : 'DNI'}><Input inputMode="numeric" maxLength={d.kind === '01' ? 11 : 8} value={client.doc} onChange={(e) => set({ doc: e.target.value.replace(/\D/g, '') })} /></Field>
@@ -98,6 +115,7 @@ export function EDocModal({ id, onClose }: { id: number; onClose: () => void }) 
           </div>}
         </div>
       )}
+      {noting && d && canNote && <NoteForm doc={{ ...d, source: 'SISTEMA' }} onClose={() => setNoting(false)} onDone={(n) => onOpen({ source: 'SISTEMA', id: n.id })} />}
       <ConfirmDialog open={removing} busy={remove.isPending} onCancel={() => setRemoving(false)} onConfirm={() => remove.mutate()}
         message={`Se eliminará ${d ? `la ${KIND_LABEL[d.kind].toLowerCase()} de prueba ${d.label}` : 'el comprobante de prueba'}. No se puede deshacer. La venta o el contrato no cambian.`} />
     </Modal>
@@ -121,7 +139,7 @@ interface Fix { doc: string; name: string; address: string; texts: Record<number
 export function SaleEDocs({ sale }: { sale: Sale }) {
   const qc = useQueryClient()
   const can = useCan()
-  const [viewing, setViewing] = useState<Pick<EDocListRow, 'source' | 'id'> | null>(null)
+  const [viewing, setViewing] = useState<DocRef | null>(null)
   const [chosen, setChosen] = useState<Record<number, number>>({})
   const [asking, setAsking] = useState<number | null>(null)
   const [fix, setFix] = useState<Fix | null>(null)
@@ -170,7 +188,7 @@ export function SaleEDocs({ sale }: { sale: Sale }) {
       <ErrorBox error={docs.error ?? split.error} />
       {docs.data?.map((d) => (
         <button key={`${d.source}-${d.id}`} type="button" onClick={() => setViewing(d)} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded px-1 py-1.5 text-left hover:bg-slate-50">
-          <span className="font-medium">{EXTERNAL_KIND[d.kind]} {d.label}</span>{d.source === 'UNIFY' ? <ImportedBadge /> : <StatusBadge status={d.status} />}{d.environment === 'BETA' && <TestBadge />}
+          <span className="font-medium">{KIND_LABEL[d.kind]} {d.label}</span>{d.source === 'UNIFY' ? <ImportedBadge /> : <StatusBadge status={d.status} />}{d.voided_by && <VoidedBadge by={d.voided_by} />}{d.environment === 'BETA' && <TestBadge />}
           <span className="ml-auto text-xs text-slate-500">{money(d.total)} · {fmtDate(d.issued_at)} · Ver</span>
           <span className="w-full text-xs text-slate-500">{d.issuer_name}</span>
         </button>
@@ -234,7 +252,7 @@ export function SaleEDocs({ sale }: { sale: Sale }) {
           {sale.voucher_type === 'C' && <p className="text-slate-600">La deuda refinanciada no entra.</p>}
         </form>}
       </Modal>
-      {viewing && (viewing.source === 'UNIFY' ? <ExternalModal id={viewing.id} onClose={() => setViewing(null)} /> : <EDocModal id={viewing.id} onClose={() => setViewing(null)} />)}
+      {viewing && <DocModal doc={viewing} onClose={() => setViewing(null)} />}
     </section>
   )
 }

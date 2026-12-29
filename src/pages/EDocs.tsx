@@ -1,12 +1,13 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { FileSpreadsheet, Search, Settings } from 'lucide-react'
+import { FileMinus2, FileSpreadsheet, Search, Settings } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { EDocModal, StatusBadge, TestBadge } from '../components/EDocs'
-import { ExternalModal, ImportedBadge, UnifyImportDialog } from '../components/EDocsUnify'
+import { NotePicker, StatusBadge, TestBadge, VoidedBadge } from '../components/EDocNote'
+import { DocModal } from '../components/EDocs'
+import { ImportedBadge, UnifyImportDialog } from '../components/EDocsUnify'
 import { Button, EmptyRow, ErrorBox, Input, PageHeader, Pager, Select, SkeletonRows, useDebounced } from '../components/ui'
 import { api } from '../lib/api'
-import { EXTERNAL_KIND, STATUS, type EDocListRow } from '../lib/edocs'
+import { KIND_LABEL, STATUS, type DocRef, type EDocListRow } from '../lib/edocs'
 import { fmtDate, money } from '../lib/format'
 import { UI, useCan } from '../lib/permissions'
 import type { ApiList } from '../lib/types'
@@ -21,7 +22,8 @@ export default function EDocs() {
   const [q, setQ] = useState('')
   const [f, setF] = useState({ source: '', state: '', kind: '', environment: '', date_from: '', date_to: '' })
   const [page, setPage] = useState(1)
-  const [viewing, setViewing] = useState<Pick<EDocListRow, 'source' | 'id'> | null>(null)
+  const [viewing, setViewing] = useState<(DocRef & { note?: boolean }) | null>(null)
+  const [picking, setPicking] = useState(false)
   const [importing, setImporting] = useState(false)
   const search = useDebounced(q)
   const query = { q: search, ...f, sale_id: saleId, page, take: TAKE }
@@ -30,8 +32,9 @@ export default function EDocs() {
   const rows = list.data?.data ?? []
   return (
     <>
-      <PageHeader title="Comprobantes electrónicos" subtitle="Boletas y facturas enviadas a SUNAT. Los pendientes se reintentan solos cada 10 minutos."
-        actions={<>{can([UI.comprobantes], 'add') && <Button variant="secondary" onClick={() => setImporting(true)}><FileSpreadsheet size={15} /> Importar de Unify</Button>}
+      <PageHeader title="Comprobantes electrónicos" subtitle="Boletas, facturas y notas enviadas a SUNAT. Los pendientes se reintentan solos cada 10 minutos."
+        actions={<>{can([UI.comprobantes], 'add') && <Button onClick={() => setPicking(true)}><FileMinus2 size={15} /> Emitir nota</Button>}
+          {can([UI.comprobantes], 'add') && <Button variant="secondary" onClick={() => setImporting(true)}><FileSpreadsheet size={15} /> Importar de Unify</Button>}
           {can([UI.emisionConfig]) && <Link to="/emision/configuracion"><Button variant="secondary"><Settings size={15} /> Configuración</Button></Link>}</>} />
       <div className="mb-3 grid grid-cols-2 gap-2 lg:grid-cols-6">
         <div className="relative col-span-full"><Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
@@ -58,13 +61,13 @@ export default function EDocs() {
             <tbody className={list.isFetching ? 'opacity-60' : ''}>
               {rows.map((d) => (
                 <tr key={`${d.source}-${d.id}`} onClick={() => setViewing(d)} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50">
-                  <td className="rt-title px-3 py-2 whitespace-nowrap"><button type="button" className="font-medium text-brand-700 hover:underline">{EXTERNAL_KIND[d.kind]} {d.label}</button></td>
+                  <td className="rt-title px-3 py-2 whitespace-nowrap"><button type="button" className="font-medium text-brand-700 hover:underline">{KIND_LABEL[d.kind]} {d.label}</button></td>
                   <td className="px-3 py-2 whitespace-nowrap">{fmtDate(d.issued_at)}{d.source === 'SISTEMA' && ` ${d.issued_at.slice(11, 16)}`}</td>
                   <td className="px-3 py-2">{d.client_name}{d.client_doc !== '-' && <div className="text-xs text-slate-500">{d.client_doc}</div>}</td>
                   <td className="px-3 py-2 text-xs">{d.issuer_name}</td>
                   <td className="px-3 py-2 text-xs">{d.store_name}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{money(d.total)}</td>
-                  <td className="px-3 py-2"><span className="inline-flex flex-wrap gap-1">{d.source === 'UNIFY' ? <ImportedBadge /> : <StatusBadge status={d.status} />}{d.environment === 'BETA' && <TestBadge />}</span></td>
+                  <td className="px-3 py-2"><span className="inline-flex flex-wrap gap-1">{d.source === 'UNIFY' ? <><ImportedBadge />{d.voided_by && <VoidedBadge by={d.voided_by} />}</> : <StatusBadge status={d.status} />}{d.voided_by && <VoidedBadge by={d.voided_by} />}{d.environment === 'BETA' && <TestBadge />}</span></td>
                 </tr>
               ))}
               {list.data && rows.length === 0 && <EmptyRow cols={7}>No hay comprobantes electrónicos con esos filtros.</EmptyRow>}
@@ -74,7 +77,8 @@ export default function EDocs() {
         </div>
       </div>
       <Pager page={page} total={list.data?.total ?? 0} pageSize={TAKE} onPage={setPage} noun={['comprobante', 'comprobantes']} />
-      {viewing && (viewing.source === 'UNIFY' ? <ExternalModal id={viewing.id} onClose={() => setViewing(null)} /> : <EDocModal id={viewing.id} onClose={() => setViewing(null)} />)}
+      {picking && <NotePicker onClose={() => setPicking(false)} onPick={(d) => { setPicking(false); setViewing({ source: d.source, id: d.id, note: true }) }} />}
+      {viewing && <DocModal doc={viewing} note={viewing.note} onClose={() => setViewing(null)} />}
       {importing && <UnifyImportDialog onClose={() => setImporting(false)} />}
     </>
   )

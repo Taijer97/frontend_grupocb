@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileSpreadsheet, Link2, Link2Off, Printer, Trash2 } from 'lucide-react'
+import { FileMinus2, FileSpreadsheet, Link2, Link2Off, Printer, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
-import { EXTERNAL_KIND, useExternal, type ExternalDoc, type UnifyImport, type UnifyInfo } from '../lib/edocs'
+import { KIND_LABEL, useExternal, type DocRef, type ExternalDoc, type UnifyImport, type UnifyInfo } from '../lib/edocs'
 import { fmtDate, money } from '../lib/format'
 import { UI, useCan } from '../lib/permissions'
 import { toast } from '../lib/toast'
 import type { ApiResponse } from '../lib/types'
+import { NoteForm, NotesList, VoidedBadge } from './EDocNote'
 import { Button, ConfirmDialog, ErrorBox, Field, Modal, Select } from './ui'
 
 export const ImportedBadge = () => <span title="Comprobante emitido" className="inline-block rounded bg-brand-100 px-1.5 py-px text-[0.6875rem] font-semibold text-brand-800">Emitido</span>
@@ -16,7 +17,8 @@ const n = (x: number) => x.toLocaleString('es-PE')
 const plural = (x: number) => `${n(x)} comprobante${x === 1 ? '' : 's'}`
 
 /** Un comprobante importado de Unify y el contrato al que corresponde. */
-export function ExternalModal({ id, onClose }: { id: number; onClose: () => void }) {
+export function ExternalModal({ id, onClose, onOpen, noting: first }: { id: number; onClose: () => void; onOpen: (d: DocRef) => void; noting?: boolean }) {
+  const [noting, setNoting] = useState(!!first)
   const q = useExternal(id)
   const d = q.data
   const qc = useQueryClient()
@@ -32,15 +34,16 @@ export function ExternalModal({ id, onClose }: { id: number; onClose: () => void
     onSettled: () => setAsking(false),
   })
   const editable = can([UI.comprobantes], 'edit')
+  const canNote = !!d?.reasons.length && can([UI.comprobantes], 'add')
   return (
-    <Modal wide open title={d ? `${EXTERNAL_KIND[d.kind]} electrónica ${d.label}` : 'Comprobante'} onClose={onClose}
-      footer={<><Button variant="secondary" onClick={onClose}>Cerrar</Button>{d && <Link to={`/emision/comprobantes/importado/${d.id}/imprimir`}><Button><Printer size={15} /> Imprimir</Button></Link>}</>}>
+    <Modal wide open title={d ? `${KIND_LABEL[d.kind]} electrónica ${d.label}` : 'Comprobante'} onClose={onClose}
+      footer={<><Button variant="secondary" onClick={onClose}>Cerrar</Button>{canNote && <Button variant="secondary" onClick={() => setNoting(true)}><FileMinus2 size={15} /> Emitir nota</Button>}{d && <Link to={`/emision/comprobantes/importado/${d.id}/imprimir`}><Button><Printer size={15} /> Imprimir</Button></Link>}</>}>
       <ErrorBox error={q.error ?? link.error} />
       {!d ? <p className="text-sm text-slate-500">{q.isPending ? 'Cargando…' : ''}</p> : (
         <div className="space-y-4 text-sm">
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="col-span-2"><dt className="text-xs text-slate-500">Empresa</dt><dd className="font-medium">{d.issuer_name}</dd><dd className="text-xs text-slate-500">RUC {d.issuer_ruc}</dd></div>
-            <div><dt className="text-xs text-slate-500">Fecha</dt><dd className="font-medium">{fmtDate(d.issue_date)}</dd><dd><ImportedBadge /></dd></div>
+            <div><dt className="text-xs text-slate-500">Fecha</dt><dd className="font-medium">{fmtDate(d.issue_date)}</dd><dd className="flex flex-wrap gap-1"><ImportedBadge />{d.voided_by && <VoidedBadge by={d.voided_by} />}</dd></div>
             <div className="col-span-2"><dt className="text-xs text-slate-500">Cliente</dt><dd className="font-medium">{d.client_name}</dd>{d.client_doc !== '-' && <dd className="text-xs text-slate-500">{d.client_doc}</dd>}</div>
             <div><dt className="text-xs text-slate-500">Total</dt><dd className="font-semibold tabular-nums">{money(d.total)}</dd>
               <dd className="text-xs text-slate-500">{Number(d.igv) ? `Incluye IGV ${money(d.igv)}` : 'Sin IGV'}</dd></div>
@@ -48,6 +51,7 @@ export function ExternalModal({ id, onClose }: { id: number; onClose: () => void
             {d.ref && <div><dt className="text-xs text-slate-500">Modifica a</dt><dd className="font-medium">{d.ref}</dd></div>}
             {d.description && <div className="col-span-full"><dt className="text-xs text-slate-500">Productos</dt><dd className="break-words whitespace-pre-line">{d.description}</dd></div>}
           </dl>
+          <NotesList notes={d.notes} onOpen={onOpen} />
           {(d.sales.length > 0 || d.unlinked) && <section className="space-y-2 rounded-lg border border-slate-200 p-3">
             <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">{d.sales.some((s) => !s.credit_id) ? 'Venta' : 'Contrato'}</h3>
             {d.sales.map((s) => (
@@ -65,6 +69,7 @@ export function ExternalModal({ id, onClose }: { id: number; onClose: () => void
           <p className="text-xs text-slate-500">Registrado en el sistema el {fmtDate(d.add_time)}{d.add_by && ` por ${d.add_by}`}.</p>
         </div>
       )}
+      {noting && d && canNote && <NoteForm doc={{ ...d, source: 'UNIFY' }} onClose={() => setNoting(false)} onDone={(n) => onOpen({ source: 'SISTEMA', id: n.id })} />}
       <ConfirmDialog confirmLabel="Sí, separar" open={asking} busy={link.isPending} onCancel={() => setAsking(false)} onConfirm={() => link.mutate(false)}
         message={`Se separará ${d?.label ?? 'el comprobante'} de ${d?.sales.map((s) => s.number).join(', ') ?? 'su contrato'}. Esos productos volverán a salir sin emitir y se podrán emitir desde aquí.`} />
     </Modal>
@@ -124,7 +129,7 @@ export function UnifyImportDialog({ onClose }: { onClose: () => void }) {
           <Button variant="secondary" disabled={busy} onClick={() => match.mutate()}><Link2 size={15} /> {match.isPending ? 'Cruzando…' : 'Cruzar con contratos'}</Button></div>}
         {p && <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
           <p className="font-medium">El Excel trae {plural(p.total)}, del {fmtDate(p.date_from)} al {fmtDate(p.date_to)}, por {money(p.amount)}.</p>
-          <p className="text-xs text-slate-600">{n(p.new)} nuevos · {n(p.existing)} ya importados · {Object.entries(p.kinds).map(([k, v]) => `${EXTERNAL_KIND[k as ExternalDoc['kind']]}: ${n(v)}`).join(' · ')}</p>
+          <p className="text-xs text-slate-600">{n(p.new)} nuevos · {n(p.existing)} ya importados · {Object.entries(p.kinds).map(([k, v]) => `${KIND_LABEL[k as ExternalDoc['kind']]}: ${n(v)}`).join(' · ')}</p>
           <p className="text-xs text-slate-600">Puntos de venta: {Object.entries(p.points).map(([k, v]) => `${k} (${n(v)})`).join(', ')}</p>
           <p className="text-xs text-slate-600">Último número: {Object.entries(p.last).map(([k, v]) => `${k}-${v}`).join(', ')}</p>
           <p className="text-xs text-amber-800">El Excel no dice de qué empresa es. Confirma que es de esta empresa: <b>{company?.name}</b></p>

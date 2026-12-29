@@ -7,16 +7,26 @@ export type EDocStatus = 'PENDIENTE' | 'ENVIANDO' | 'ACEPTADO' | 'OBSERVADO' | '
 export type Environment = 'OFF' | 'BETA' | 'PRODUCCION'
 export type IgvMode = 'GRAVADO' | 'EXONERADO'
 
+/** 01 factura, 03 boleta, 07 nota de crédito, 08 nota de débito. */
+export type EDocKind = '01' | '03' | '07' | '08'
+
 export interface EDocRow {
-  id: number; kind: '01' | '03'; label: string; environment: Environment; issued_at: string
-  issuer_name: string; issuer_ruc: string; store_name: string; sale_id: number
+  id: number; kind: EDocKind; label: string; environment: Environment; issued_at: string
+  issuer_name: string; issuer_ruc: string; store_name: string; sale_id: number | null
   client_doc: string; client_name: string; total: string
   status: EDocStatus; sunat_code: string | null; sunat_message: string | null; attempts: number; add_by: string | null
+  voided_by: string | null // nota de crédito que lo anuló
 }
 /** Fila de la lista: las de Unify son importadas y no tienen venta ni estado. */
-export type EDocListRow = (EDocRow & { source: 'SISTEMA' }) | (Omit<EDocRow, 'kind' | 'status' | 'sale_id'> & { source: 'UNIFY'; kind: ExternalDoc['kind']; status: null; sale_id: null })
-export interface ExternalDoc {
-  id: number; kind: '01' | '03' | '07' | '08'; label: string; issue_date: string; issuer_name: string; issuer_ruc: string
+export type EDocListRow = (EDocRow & { source: 'SISTEMA' }) | (Omit<EDocRow, 'status' | 'sale_id'> & { source: 'UNIFY'; status: null; sale_id: null })
+/** De una boleta o factura: sus notas, los motivos con que se le puede emitir otra (vacío si no se puede) y lo que falta acreditar. */
+export interface NotesInfo {
+  voided_by: string | null; reasons: NoteReason[]; credit_left: string
+  notes: { source: 'SISTEMA' | 'UNIFY'; id: number; kind: EDocKind; label: string; code_label: string | null; total: string; status: EDocStatus | null; environment: Environment }[]
+}
+export interface ExternalDoc extends NotesInfo {
+  environment: Environment; igv_mode: IgvMode // con qué ambiente e IGV saldrían sus notas
+  id: number; kind: EDocKind; label: string; issue_date: string; issuer_name: string; issuer_ruc: string
   client_doc_type: string; client_doc: string; client_name: string; taxable: string; exempt: string; igv: string; total: string
   description: string | null; point: string | null; ref: string | null; add_by: string | null; add_time: string
   sales: { sale_id: number; credit_id: number | null; number: string; date: string; items: string[]; by_serial: boolean }[]; unlinked: boolean
@@ -30,13 +40,19 @@ export interface UnifyImport {
   total: number; new: number; existing: number; date_from: string; date_to: string; amount: string
   kinds: Record<string, number>; points: Record<string, number>; last: Record<string, number>; linked: number | null
 }
-export interface EDoc extends EDocRow {
+export interface EDoc extends EDocRow, NotesInfo {
+  voided_by: string | null
   trade_name: string | null; fiscal_address: string | null; address: string
   client_doc_type: '0' | '1' | '6'; client_address: string | null
   igv_mode: IgvMode; taxable: string; exempt: string; igv: string
-  items: { code: string; description: string; quantity: number; price: string; total: string }[]
+  items: { code: string; description: string; quantity: number; price: string; total: string; left: number }[] // left: lo que aún se puede acreditar
   in_words: string; digest: string; qr_svg: string; logo: string | null; has_cdr: boolean
+  /** De una nota: qué modifica y por qué. */
+  note: { ref_id: number; ref_external: boolean; ref_kind: EDocKind; ref_label: string; ref_date: string; code: string; code_label: string; reason: string } | null
 }
+/** Un comprobante, del sistema o importado. */
+export type DocRef = Pick<EDocListRow, 'source' | 'id'>
+export interface NoteReason { kind: '07' | '08'; code: string; label: string; scope: 'TODO' | 'PRODUCTOS' | 'MONTO' }
 export interface EmissionPoint {
   id: number; issuer_id: number; issuer_name: string; environment: Environment; store_id: number; store_name: string
   establishment_code: string; address: string; ubigeo: string | null; igv_mode: IgvMode
@@ -61,14 +77,13 @@ export interface EmissionConfig {
   establishments: { ruc: string; code: string; name: string; address: string }[]
 }
 
-export const KIND_LABEL = { '01': 'Factura', '03': 'Boleta' } as const
-export const EXTERNAL_KIND = { ...KIND_LABEL, '07': 'Nota de crédito', '08': 'Nota de débito' } as const
+export const KIND_LABEL = { '01': 'Factura', '03': 'Boleta', '07': 'Nota de crédito', '08': 'Nota de débito' } as const
 export const STATUS: Record<EDocStatus, { label: string; style: string; help: string }> = {
   PENDIENTE: { label: 'Pendiente', style: 'bg-amber-100 text-amber-800', help: 'SUNAT todavía no respondió.' },
   ENVIANDO: { label: 'Enviando', style: 'bg-sky-100 text-sky-800', help: 'Se está enviando a SUNAT.' },
   ACEPTADO: { label: 'Aceptado', style: 'bg-brand-100 text-brand-800', help: 'SUNAT lo aceptó.' },
   OBSERVADO: { label: 'Aceptado con observaciones', style: 'bg-brand-100 text-brand-800', help: 'Es válido. SUNAT dejó observaciones para corregir en los próximos.' },
-  RECHAZADO: { label: 'Rechazado', style: 'bg-rose-100 text-rose-800', help: 'No es válido y ese número ya no se usa. Emite uno nuevo desde la venta.' },
+  RECHAZADO: { label: 'Rechazado', style: 'bg-rose-100 text-rose-800', help: 'No es válido y ese número ya no se usa. Emite uno nuevo.' },
   ERROR: { label: 'Con error', style: 'bg-rose-100 text-rose-800', help: 'SUNAT no lo recibió. Corrige el dato y vuelve a enviarlo con el mismo número.' },
 }
 
